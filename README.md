@@ -40,8 +40,10 @@ campo continua recusada no login.
 
 - **Fila:** casos em `ANALISE` ou `ADJUDICACAO`, do prazo mais apertado para o
   mais folgado. O caso entra na fila quando a equipe fecha a captura no
-  app de campo (decisão de 02/10/2026; `db/09` no backend). Prazo ainda não é
-  definido por regra nenhuma: caso sem prazo vai para o fim da fila. Mostra só código, estado, base, data, completude e prazo
+  app de campo (decisão de 02/10/2026; `db/09` no backend). O prazo é de 3 dias
+  corridos a partir da entrada na fila (decisão de 26/12/2026), gravado pelo
+  backend quando o caso chega em `ANALISE`; até 2 dias aparece como
+  "próximo". Caso sem prazo, se houver, vai para o fim da fila. Mostra só código, estado, base, data, completude e prazo
   (minimização, LGPD art. 6º, III).
 - **Detalhe:** local e destino da ocorrência, atributos agrupados como no
   protocolo, com procedência (observado, informado, estimado), autor e hora de
