@@ -1,6 +1,7 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { Protegida } from '@/componentes/Protegida';
 import { Caso } from '@/telas/Caso';
+import { Desaparecidos } from '@/telas/Desaparecidos';
 import { Entrar } from '@/telas/Entrar';
 import { Fila } from '@/telas/Fila';
 import { RecuperarSenha } from '@/telas/RecuperarSenha';
@@ -12,6 +13,7 @@ export const rotas = [
   { path: '/recuperar-senha', element: <RecuperarSenha /> },
   { path: '/fila', element: <Protegida><Fila /></Protegida> },
   { path: '/casos/:coCaso', element: <Protegida><Caso /></Protegida> },
+  { path: '/desaparecidos', element: <Protegida><Desaparecidos /></Protegida> },
   { path: '/admin/profissionais', element: <Protegida finalidade="ADMINISTRACAO"><Profissionais /></Protegida> },
   { path: '/admin/aparelhos', element: <Protegida finalidade="ADMINISTRACAO"><Aparelhos /></Protegida> },
   { path: '/admin', element: <Navigate to="/admin/profissionais" replace /> },

@@ -8,6 +8,7 @@ import {
 } from '@/servicos/regulacao';
 import type { Atributo, CodigoDaDecisao, Caso as DadosDoCaso, Foto } from '@/servicos/regulacao';
 import { esquecerSessao } from '@/servicos/sessao';
+import { Candidatos } from './Candidatos';
 
 type Estado =
   | { tipo: 'carregando' }
@@ -92,7 +93,7 @@ function Detalhe({ caso, aoDecidir }: { caso: DadosDoCaso; aoDecidir: (stCaso: s
         </span>
       </div>
       <p className="subtitulo">
-        Registro de campo. Sem escore e sem candidatos: a comparação acontece numa etapa própria.
+        Registro de campo, como a equipe o deixou. A comparação com desaparecidos fica no painel Candidatos.
       </p>
 
       <section className="painel" aria-labelledby="titulo-ocorrencia">
@@ -142,6 +143,8 @@ function Detalhe({ caso, aoDecidir }: { caso: DadosDoCaso; aoDecidir: (stCaso: s
         )}
       </section>
 
+      <Candidatos coCaso={caso.coCaso} />
+
       <Fotos coCaso={caso.coCaso} />
 
       <section className="painel" aria-labelledby="titulo-historico">
@@ -179,8 +182,8 @@ type EstadoDaDecisao =
  * Decisão do caso (US-31): tira o caso da fila com motivo e autor.
  *
  * (!) SÓ "NÃO RESOLVIDO" E "PERÍCIA". "Resolvido" diz a quem o caso foi
- *     vinculado, e isso só existe com a comparação de candidatos e a dupla
- *     conferência; a tela diz isso em vez de esconder a opção.
+ *     vinculado, e vínculo exige a dupla conferência (US-30), que ainda não
+ *     existe; a tela diz isso em vez de esconder a opção.
  *
  * (!) MOTIVO OBRIGATÓRIO, com o mesmo mínimo do servidor. Ele vai para o
  *     histórico do caso, com o autor; o botão só libera com o motivo.
@@ -230,7 +233,7 @@ function Decidir({ coCaso, aoDecidir }: { coCaso: string; aoDecidir: (stCaso: st
     <section className="painel" aria-labelledby="titulo-decisao">
       <h2 id="titulo-decisao">Decisão</h2>
       <p className="painel-vazio">
-        &ldquo;Resolvido&rdquo; ainda não está disponível: depende da comparação de candidatos e da dupla
+        &ldquo;Resolvido&rdquo; ainda não está disponível: o vínculo com um candidato depende da dupla
         conferência. Por enquanto, a central pode encerrar sem identificação ou encaminhar à perícia.
       </p>
       <form className="decisao" onSubmit={(e) => void registrar(e)}>

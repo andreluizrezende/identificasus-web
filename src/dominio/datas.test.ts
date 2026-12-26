@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatarCarimbo, formatarOcorrencia } from './datas';
+import { formatarCarimbo, formatarData, formatarOcorrencia } from './datas';
 
 describe('datas', () => {
   it('ocorrência é a data do registro, sem fuso', () => {
@@ -14,5 +14,10 @@ describe('datas', () => {
 
   it('carimbo ilegível volta como veio, em vez de virar data errada', () => {
     expect(formatarCarimbo('ontem')).toBe('ontem');
+  });
+
+  it('data de calendário sem fuso, e texto que não é data volta como veio', () => {
+    expect(formatarData('2026-09-01')).toBe('01/09/2026');
+    expect(formatarData('ontem')).toBe('ontem');
   });
 });

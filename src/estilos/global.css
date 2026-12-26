@@ -273,3 +273,37 @@ button:disabled { cursor: default; opacity: .6; }
 .grupo .tabela th:nth-child(5) { width: 16%; }
 .grupo .tabela td { overflow-wrap: anywhere; }
 .grupo .tabela td.mono { white-space: nowrap; }
+
+/* Candidatos (US-29): o escore ordena; o lado a lado é o que justifica. */
+.botao-link {
+  background: none; border: none; padding: 0; color: var(--primaria);
+  font: inherit; text-decoration: underline; cursor: pointer;
+}
+.candidatos-resumo { color: var(--ink-2); margin: 0 0 12px; }
+.candidatos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.candidato { border: 1px solid var(--linha); border-radius: var(--raio); background: var(--superficie); }
+.candidato summary {
+  display: flex; align-items: center; gap: 14px; padding: 10px 14px;
+  cursor: pointer; list-style: none; min-height: var(--alvo-minimo);
+}
+.candidato summary::-webkit-details-marker { display: none; }
+.candidato details[open] summary { border-bottom: 1px solid var(--linha-2); }
+.candidato details > :not(summary) { margin: 12px 14px; width: calc(100% - 28px); }
+.candidato-nome { flex: 1; min-width: 0; }
+.candidato-nome small { display: block; color: var(--ink-3); font-size: 12px; }
+.candidato-abrir { color: var(--primaria); font-size: 13px; white-space: nowrap; }
+.candidato-abrir::after { content: ' ▸'; }
+.candidato details[open] .candidato-abrir::after { content: ' ▾'; }
+.candidato-contato { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.escore {
+  min-width: 44px; padding: 4px 0; text-align: center; border-radius: var(--raio);
+  font-weight: 700; font-variant-numeric: tabular-nums; font-size: 16px;
+}
+.escore-alto { background: var(--bom-claro); color: var(--bom); }
+.escore-medio { background: var(--atencao-claro); color: var(--atencao); }
+.escore-baixo, .escore-nenhum { background: var(--linha-2); color: var(--ink-2); }
+.resultado { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.resultado-compativel { color: var(--bom); }
+.resultado-parcial { color: var(--atencao); }
+.resultado-incompativel { color: var(--critico); }
+.resultado-sem_dado, .resultado-nao_pontua { color: var(--ink-3); font-weight: 400; }

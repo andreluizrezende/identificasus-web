@@ -67,6 +67,41 @@ export const CASO = {
   ],
 };
 
+export const DESAPARECIDA = {
+  codigo: 'DES-2026-MARIA1', nome: 'Maria da Silva', dataNascimento: '1996-03-10', idade: null,
+  sexo: 'F', racaCor: 'PARDA', estaturaCm: 170, tipagem: null, marcas: 'Tatuagem de borboleta no ombro',
+  vestuario: null, dataDesaparecimento: '2026-09-01', localDesaparecimento: 'Liberdade',
+  fonte: 'Ligação da filha', contato: 'Joana (filha)', telefone: '(71) 99999-0000', situacao: 'PROCURADO',
+  cadastradoPor: 'Regulação de teste', cadastradoEm: '2026-09-02 13:00:00.000000',
+};
+
+/** Formato de desaparecidos.service.ts (candidatos), para o CASO acima. */
+export const CANDIDATOS = {
+  coCaso: CASO.coCaso,
+  avaliados: 2,
+  comparavel: true,
+  candidatos: [
+    {
+      codigo: DESAPARECIDA.codigo, nome: DESAPARECIDA.nome, dataDesaparecimento: DESAPARECIDA.dataDesaparecimento,
+      localDesaparecimento: DESAPARECIDA.localDesaparecimento, idadeNaOcorrencia: 30, fonte: DESAPARECIDA.fonte,
+      contato: DESAPARECIDA.contato, telefone: DESAPARECIDA.telefone, escore: 100,
+      itens: [
+        { coAtributo: 'SEXO_APARENTE', noAtributo: 'Sexo aparente', valorCaso: 'Feminino', coProcedenciaCaso: 'OBSERVADO', valorCandidato: 'Feminino', resultado: 'COMPATIVEL', peso: 3 },
+        { coAtributo: 'ESTATURA', noAtributo: 'Estatura aproximada', valorCaso: '1,72', coProcedenciaCaso: 'ESTIMADO', valorCandidato: '170 cm', resultado: 'COMPATIVEL', peso: 1 },
+        { coAtributo: 'MARCA_IDENTIFICADORA', noAtributo: 'Marca identificadora', valorCaso: null, coProcedenciaCaso: null, valorCandidato: DESAPARECIDA.marcas, resultado: 'NAO_PONTUA', peso: 0 },
+      ],
+    },
+    {
+      codigo: 'DES-2026-JOSE22', nome: 'José Santos', dataDesaparecimento: '2026-08-15',
+      localDesaparecimento: null, idadeNaOcorrencia: 52, fonte: 'BO 456/2026', contato: 'Ana (esposa)',
+      telefone: null, escore: 25,
+      itens: [
+        { coAtributo: 'SEXO_APARENTE', noAtributo: 'Sexo aparente', valorCaso: 'Feminino', coProcedenciaCaso: 'OBSERVADO', valorCandidato: 'Masculino', resultado: 'INCOMPATIVEL', peso: 3 },
+      ],
+    },
+  ],
+};
+
 /** Responde 401 se a requisição não trouxer o token da sessão simulada. */
 function exigeToken(r: Route): boolean {
   if (r.request().headers().authorization === `Bearer ${SESSAO.token}`) return true;
@@ -74,8 +109,34 @@ function exigeToken(r: Route): boolean {
   return false;
 }
 
-/** Backend da regulação simulado: sessão, fila e um caso. */
+/**
+ * Backend da regulação simulado: sessão, fila, um caso, seus candidatos e o
+ * cadastro de desaparecidos. O cadastro guarda o que a tela manda, para a
+ * lista seguinte mostrar, como o servidor faria.
+ */
 export async function simularBackend(page: Page): Promise<void> {
+  const desaparecidos = [DESAPARECIDA];
+  await page.route('**/api/regulacao/desaparecidos', async (r) => {
+    if (!exigeToken(r)) return;
+    if (r.request().method() === 'POST') {
+      const corpo = r.request().postDataJSON() as Record<string, unknown>;
+      const codigo = `DES-2026-NOVO${desaparecidos.length}`;
+      desaparecidos.unshift({
+        ...DESAPARECIDA, ...corpo, codigo, situacao: 'PROCURADO',
+      } as typeof DESAPARECIDA);
+      return r.fulfill({ status: 201, json: { codigo } });
+    }
+    return r.fulfill({ json: desaparecidos });
+  });
+  await page.route('**/api/regulacao/desaparecidos/*', async (r) => {
+    if (!exigeToken(r)) return;
+    const codigo = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop() ?? '');
+    const alvo = desaparecidos.find((d) => d.codigo === codigo);
+    if (!alvo) return r.fulfill({ status: 404, json: { mensagem: 'Desaparecido não encontrado.' } });
+    Object.assign(alvo, r.request().postDataJSON());
+    return r.fulfill({ status: 204 });
+  });
+  await page.route('**/api/regulacao/casos/*/candidatos', (r) => exigeToken(r) && r.fulfill({ json: CANDIDATOS }));
   await page.route('**/api/sessao', (r) =>
     r.request().method() === 'DELETE'
       ? r.fulfill({ status: 204 })

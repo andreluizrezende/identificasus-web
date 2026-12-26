@@ -4,8 +4,8 @@ import { obterSessao, sair } from '@/servicos/sessao';
 
 /**
  * Barra do console: quem está na estação, de qual base, e o "Sair". A área
- * (regulação ou administração) vem da finalidade da conta, e a administração
- * ganha as abas do cadastro.
+ * (regulação ou administração) vem da finalidade da conta, e cada uma ganha
+ * as suas abas.
  */
 export function Moldura({ children }: { children: ReactNode }) {
   const navegar = useNavigate();
@@ -33,6 +33,12 @@ export function Moldura({ children }: { children: ReactNode }) {
           <nav className="barra-abas" aria-label="Cadastro">
             <NavLink to="/admin/profissionais">Profissionais</NavLink>
             <NavLink to="/admin/aparelhos">Aparelhos e estações</NavLink>
+          </nav>
+        )}
+        {sessao && !administracao && (
+          <nav className="barra-abas" aria-label="Regulação">
+            <NavLink to="/fila">Fila</NavLink>
+            <NavLink to="/desaparecidos">Desaparecidos</NavLink>
           </nav>
         )}
         {sessao && (

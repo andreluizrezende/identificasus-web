@@ -50,8 +50,9 @@ export const esquemaTransicao = z.object({
 export type Transicao = z.infer<typeof esquemaTransicao>;
 
 /**
- * Detalhe de um caso da fila. Sem escore e sem candidatos: a comparação ainda
- * não existe no backend. O servidor registra cada leitura na trilha.
+ * Detalhe de um caso da fila. Sem escore e sem candidatos: a comparação é
+ * outra consulta, que a pessoa pede (servicos/desaparecidos.ts). O servidor
+ * registra cada leitura na trilha.
  */
 export const esquemaCaso = esquemaItemDaFila.extend({
   coOcorrenciaSamu: z.string().nullable(),
@@ -91,8 +92,8 @@ export function buscarFotos(coCaso: string): Promise<Foto[]> {
 }
 
 /**
- * Decisões que o console já registra (US-31). "Resolvido" depende da
- * comparação de candidatos e da dupla conferência, que ainda não existem.
+ * Decisões que o console já registra (US-31). "Resolvido" depende da dupla
+ * conferência (US-30), que ainda não existe.
  */
 export const DECISOES = [
   { valor: 'NAO_RESOLVIDO', rotulo: 'Não resolvido', ajuda: 'Buscas esgotadas sem identificar a pessoa.' },

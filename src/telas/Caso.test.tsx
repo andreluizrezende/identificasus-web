@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Desaparecidos from '@/servicos/desaparecidos';
 import type * as Regulacao from '@/servicos/regulacao';
 import type { Caso as DadosDoCaso } from '@/servicos/regulacao';
 import { Caso } from './Caso';
@@ -30,6 +31,17 @@ vi.mock('@/servicos/regulacao', async (original) => ({
     chamadasDeDecisao(coCaso, decisao, motivo);
     if (respostaDeDecisao instanceof Error) throw respostaDeDecisao;
     return respostaDeDecisao;
+  },
+}));
+
+// O painel de candidatos tem teste próprio (Candidatos.test.tsx); aqui só
+// importa que abrir o caso não compara sozinho.
+const chamadasDeCandidatos = vi.fn<(coCaso: string) => void>();
+vi.mock('@/servicos/desaparecidos', async (original) => ({
+  ...(await original<typeof Desaparecidos>()),
+  buscarCandidatos: async (coCaso: string) => {
+    chamadasDeCandidatos(coCaso);
+    return { coCaso, avaliados: 0, comparavel: true, candidatos: [] };
   },
 }));
 
@@ -93,11 +105,14 @@ describe('tela do caso', () => {
     expect(screen.getByText('Sistema')).toBeInTheDocument();
   });
 
-  it('não mostra escore nem candidatos', async () => {
+  it('(!) abrir o caso não compara: escore e candidatos só quando alguém pede', async () => {
     resposta = CASO;
+    chamadasDeCandidatos.mockReset();
     abrir();
     await screen.findByRole('heading', { name: 'NN-2026-ABCDEFGH' });
-    expect(screen.queryByText(/escore\s*:|candidato\s*\d/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comparar com desaparecidos' })).toBeInTheDocument();
+    expect(chamadasDeCandidatos).not.toHaveBeenCalled();
+    expect(screen.queryByText(/escore\s*\d/i)).not.toBeInTheDocument();
   });
 
   it('caso fora da fila: diz isso, sem detalhar', async () => {
@@ -195,7 +210,7 @@ describe('tela do caso: decisão', () => {
     expect(screen.getByRole('radio', { name: /Não resolvido/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Encaminhar à perícia/ })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /^Resolvido/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/depende da comparação de candidatos e da dupla/)).toBeInTheDocument();
+    expect(screen.getByText(/o vínculo com um candidato depende da dupla/)).toBeInTheDocument();
   });
 
   it('(!) o botão só libera com decisão escolhida e motivo de pelo menos 10 caracteres', async () => {

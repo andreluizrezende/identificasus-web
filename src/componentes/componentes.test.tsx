@@ -110,10 +110,18 @@ describe('Moldura', () => {
     expect(screen.getByRole('link', { name: 'Aparelhos e estações' })).toBeInTheDocument();
   });
 
-  it('na regulação, sem abas de cadastro', () => {
+  it('na regulação, abas da fila e dos desaparecidos, e nenhuma do cadastro', () => {
     guardarSessao();
     abrir();
     expect(screen.queryByRole('navigation', { name: 'Cadastro' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Fila' })).toHaveAttribute('href', '/fila');
+    expect(screen.getByRole('link', { name: 'Desaparecidos' })).toHaveAttribute('href', '/desaparecidos');
+  });
+
+  it('na administração, sem as abas da regulação', () => {
+    guardarSessao(undefined, 'ADMINISTRACAO');
+    abrir();
+    expect(screen.queryByRole('link', { name: 'Desaparecidos' })).not.toBeInTheDocument();
   });
 
   it('"Sair" apaga a sessão e volta para entrar', async () => {

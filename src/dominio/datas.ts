@@ -11,6 +11,12 @@ export function formatarOcorrencia(data: string, hora: string): string {
   return `${d}/${m}/${a} ${hora.slice(0, 5)}`;
 }
 
+/** "2026-09-01" → "01/09/2026". Data de calendário, sem fuso; o que não for data volta como veio. */
+export function formatarData(data: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(data);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : data;
+}
+
 const formatoCarimbo = new Intl.DateTimeFormat('pt-BR', {
   timeZone: FUSO_DA_CENTRAL,
   day: '2-digit', month: '2-digit', year: 'numeric',

@@ -23,6 +23,8 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Detalhe do caso | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso` |
 | Fotos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/fotos` |
 | Decisão do caso (no detalhe) | `/casos/:coCaso` | `POST /api/regulacao/casos/:coCaso/decisao` |
+| Candidatos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/candidatos` |
+| Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
 | Primeiro acesso ou senha esquecida | `/recuperar-senha` | `POST /api/sessao/recuperacao` e `.../confirmacao` |
 | Administração: profissionais | `/admin/profissionais` | `GET/POST /api/admin/profissionais`, `PATCH .../:id` |
 | Administração: aparelhos e estações | `/admin/aparelhos` | `GET/POST /api/admin/aparelhos`, `POST .../:codigo/revogar` |
@@ -55,15 +57,28 @@ campo continua recusada no login.
 - **Fotos:** só carregam quando alguém clica em "Mostrar fotos" (ver foto vai
   para a trilha). Cada uma vem do store privado por uma URL assinada que vale
   10 minutos.
+- **Desaparecidos:** quem a central procura, cadastrado aqui a partir de
+  familiar que liga, boletim de ocorrência ou outra fonte (obrigatória, com um
+  contato). Sexo, raça/cor e tipagem usam os códigos do protocolo de campo.
+  Quem foi encontrado sai como "localizado", cadastro errado como
+  "encerrado", e dá para voltar a procurar; nada se apaga. É a aba
+  "Desaparecidos" da barra.
+- **Candidatos (US-29):** só aparecem quando alguém clica em "Comparar com
+  desaparecidos" (comparar vai para a trilha, com os candidatos mostrados).
+  Até 20 procurados que sumiram até a data da ocorrência, do maior escore para
+  o menor. Cada um abre **lado a lado** com o caso, item a item, com a
+  procedência do dado de campo. O escore (0 a 100) só ordena: sexo,
+  faixa etária, estatura, tipagem e raça/cor, pesados pela procedência.
+  Marcas e vestuário são texto livre, não pontuam, e a tela pede para comparar
+  a olho. A regra completa está no README do backend.
 - **Decisão:** "Não resolvido" ou "Encaminhar à perícia", com motivo
   obrigatório (10 a 300 caracteres) que vai para o histórico com o autor. O
   caso sai da fila. Se outra estação decidiu antes, a tela avisa (409).
 
-**Ainda não existe:** comparação de candidatos, dupla conferência e o desfecho
-"resolvido", que diz a quem o caso foi vinculado. O banco não tem fonte de
-candidatos (desaparecidos, registros hospitalares etc.); de onde eles vêm é a
-decisão que destrava essa etapa. O envio à perícia em si também continua fora
-do sistema.
+**Ainda não existe:** a dupla conferência (US-30) e o desfecho "resolvido", que
+diz a quem o caso foi vinculado: a comparação mostra candidatos, mas ninguém
+vincula sem duas conferências independentes. O envio à perícia em si também
+continua fora do sistema.
 
 ## Stack
 
@@ -122,9 +137,10 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 | `dominio/prazo.test.ts`, `dominio/datas.test.ts` | texto e cor do prazo, nomes dos estados, horário de Salvador |
 | `servicos/sessao.test.ts` | entrar, `sessionStorage`, renovação única, sair sem rede |
 | `servicos/api.test.ts` | token no cabeçalho, renovação e repetição no 401, validação Zod |
-| `servicos/regulacao.test.ts` | URLs, código codificado, escore e candidatos descartados pelo esquema |
-| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão) e admin/: estados de carga, erro, 401, 404 e 409 |
-| `componentes/componentes.test.tsx` | `Protegida` e `Moldura` |
+| `servicos/regulacao.test.ts` | URLs, código codificado, escore e candidatos descartados pelo esquema do detalhe |
+| `servicos/desaparecidos.test.ts` | URLs, PATCH com 204, escore fora de 0 a 100 e resultado desconhecido recusados |
+| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, sem escore), Desaparecidos (cadastro, correção, situação) e admin/: estados de carga, erro, 401, 404 e 409 |
+| `componentes/componentes.test.tsx` | `Protegida` e `Moldura` (abas de cada área) |
 
 **Interface** (`e2e/`), com Playwright. O backend é simulado com `page.route`
 (`e2e/apoio.ts`), com respostas no formato real da API: os testes não dependem
@@ -134,6 +150,7 @@ de API nem de banco no ar.
 |---|---|
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
+| `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido pela aba e "localizado" |
 
 > **Dublê de serviço nos testes de tela é função comum, e não `vi.fn` que
 > devolve promessa rejeitada.** O Vitest 4 acompanha a promessa devolvida pelo
@@ -157,9 +174,9 @@ dizendo isso.
 ```
 src/
 ├── dominio/       regras puras: prazo, datas, nomes de estado
-├── servicos/      sessão, cliente HTTP e serviço da regulação (Zod em toda resposta)
+├── servicos/      sessão, cliente HTTP, regulação, desaparecidos e administração (Zod em toda resposta)
 ├── componentes/   Moldura (barra do console) e Protegida (exige sessão)
-├── telas/         Entrar, RecuperarSenha, Fila, Caso; admin/ Profissionais e Aparelhos
+├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Desaparecidos; admin/ Profissionais e Aparelhos
 └── estilos/       tokens (os mesmos do app de campo) e CSS global
 e2e/               testes de interface e o backend simulado
 ```
