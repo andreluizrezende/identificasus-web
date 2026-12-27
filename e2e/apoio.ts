@@ -218,9 +218,44 @@ export async function simularBackend(
       laudo: {
         resultado: l.resultado, numero: l.numeroLaudo, data: l.dataLaudo, codigoDesaparecido: l.codigoDesaparecido,
         nomeIdentificado: ligada?.nome ?? l.nomeIdentificado, observacao: l.observacao, registradoPor: SESSAO.usuario.no_usuario,
+        arquivo: null,
       },
     };
     return r.fulfill({ json: { coCaso: CASO.coCaso, stCaso: stPericia } });
+  });
+  // Laudo digitalizado: o protocolo do SDK do Blob (token na API, PUT direto
+  // em vercel.com/api/blob) e o anexo, que guarda o que chegou.
+  let laudoEnviado: { caminho: string; tipo: string; tamanho: number } | null = null;
+  await page.route('**/api/regulacao/laudos/upload', async (r) => {
+    const corpo = r.request().postDataJSON() as { type: string; payload: { pathname: string } };
+    if (corpo.type !== 'blob.generate-client-token' || !r.request().headers()['authorization']) {
+      return r.fulfill({ status: 401, json: { mensagem: 'Sessão não autorizada' } });
+    }
+    const token = `vercel_blob_client_storefalso_${Buffer.from(JSON.stringify({ pathname: corpo.payload.pathname })).toString('base64')}`;
+    return r.fulfill({ json: { type: 'blob.generate-client-token', clientToken: token } });
+  });
+  await page.route('https://vercel.com/api/blob/**', async (r) => {
+    const pathname = new URL(r.request().url()).searchParams.get('pathname') ?? '';
+    const tamanho = r.request().postDataBuffer()?.length ?? 0;
+    laudoEnviado = { caminho: pathname, tipo: r.request().headers()['x-content-type'] ?? 'application/pdf', tamanho };
+    return r.fulfill({ json: {
+      url: `https://storefalso.private.blob.vercel-storage.com/${pathname}`,
+      downloadUrl: `https://storefalso.private.blob.vercel-storage.com/${pathname}?download=1`,
+      pathname, contentType: laudoEnviado.tipo, contentDisposition: 'inline',
+    } });
+  });
+  await page.route('**/api/regulacao/pericias/*/laudo/arquivo', async (r) => {
+    if (!exigeToken(r) || !pericia?.laudo) return;
+    if (r.request().method() === 'GET') {
+      return r.fulfill({ json: { url: 'https://storefalso.private.blob.vercel-storage.com/assinado', validaAte: '2026-12-27T13:10:00Z' } });
+    }
+    const { caminho } = r.request().postDataJSON() as { caminho: string };
+    if (!laudoEnviado || laudoEnviado.caminho !== caminho) {
+      return r.fulfill({ status: 400, json: { mensagem: 'O arquivo não chegou ao armazenamento. Envie de novo.' } });
+    }
+    const arquivo = { tipo: laudoEnviado.tipo, tamanho: laudoEnviado.tamanho, anexadoPor: SESSAO.usuario.no_usuario, anexadoEm: '2026-12-27 13:00:00.000000' };
+    pericia = { ...pericia, laudo: { ...(pericia.laudo as object), arquivo } };
+    return r.fulfill({ json: arquivo });
   });
   // RNDS: desligada, com um caso parado por falta de CPF/CNS.
   const eventosRnds = [

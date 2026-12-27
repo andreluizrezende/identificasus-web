@@ -11,6 +11,9 @@ let estado: Servico.CasoEmPericia | Error;
 const envios = vi.fn<(coCaso: string, dados: Servico.DadosDoEnvio) => void>();
 const laudos = vi.fn<(coCaso: string, dados: Servico.DadosDoLaudo) => void>();
 let respostaDoEnvio: Error | null = null;
+const anexos = vi.fn<(coCaso: string, arquivo: File) => void>();
+let respostaDoAnexo: Error | null = null;
+const aberturas = vi.fn<(coCaso: string) => void>();
 
 vi.mock('@/servicos/pericia', async (original) => ({
   ...(await original<typeof Servico>()),
@@ -25,6 +28,19 @@ vi.mock('@/servicos/pericia', async (original) => ({
       estado = { ...estado, pericia: { ...dados, enviadoPor: 'Ana', laudo: null } };
     }
   },
+  anexarLaudo: async (coCaso: string, arquivo: File) => {
+    anexos(coCaso, arquivo);
+    if (respostaDoAnexo) throw respostaDoAnexo;
+    const anexado = { tipo: arquivo.type, tamanho: arquivo.size, anexadoPor: 'Ana', anexadoEm: '2026-12-27 13:00:00' };
+    if (!(estado instanceof Error) && estado.pericia?.laudo) {
+      estado = { ...estado, pericia: { ...estado.pericia, laudo: { ...estado.pericia.laudo, arquivo: anexado } } };
+    }
+    return anexado;
+  },
+  abrirLaudo: async (coCaso: string) => {
+    aberturas(coCaso);
+    return { url: 'https://blob.exemplo/laudo-assinado', validaAte: '2026-12-27T13:10:00Z' };
+  },
   registrarLaudo: async (coCaso: string, dados: Servico.DadosDoLaudo) => {
     laudos(coCaso, dados);
     const stCaso = dados.resultado === 'IDENTIFICADO' ? 'RESOLVIDO' : 'NAO_RESOLVIDO';
@@ -38,7 +54,7 @@ vi.mock('@/servicos/pericia', async (original) => ({
             resultado: dados.resultado, numero: dados.numeroLaudo, data: dados.dataLaudo,
             codigoDesaparecido: dados.codigoDesaparecido,
             nomeIdentificado: dados.codigoDesaparecido ? 'Maria da Silva' : dados.nomeIdentificado,
-            observacao: dados.observacao, registradoPor: 'Bruno',
+            observacao: dados.observacao, registradoPor: 'Bruno', arquivo: null,
           },
         },
       };
@@ -189,5 +205,81 @@ describe('caso em perícia', () => {
     estado = new ErroApi(404, 'x');
     abrir();
     expect(await screen.findByText(/não está entre os encaminhados à perícia/)).toBeInTheDocument();
+  });
+
+  describe('laudo digitalizado', () => {
+    const LAUDO = {
+      resultado: 'NAO_IDENTIFICADO' as const, numero: 'L-9', data: '2026-10-10', codigoDesaparecido: null,
+      nomeIdentificado: null, observacao: null, registradoPor: 'Bruno', arquivo: null,
+    };
+    const pdf = (bytes = 2048, tipo = 'application/pdf') => new File([new Uint8Array(bytes)], 'laudo.pdf', { type: tipo });
+
+    beforeEach(() => {
+      estado = { caso: { ...CASO, stCaso: 'NAO_RESOLVIDO' }, encaminhamento: ENCAMINHAMENTO, pericia: { ...ENVIADO, laudo: LAUDO } };
+      respostaDoAnexo = null;
+      anexos.mockReset();
+      aberturas.mockReset();
+    });
+
+    it('com o laudo registrado, anexa o PDF e passa a mostrar o arquivo', async () => {
+      const usuario = userEvent.setup();
+      abrir();
+      const form = await screen.findByRole('form', { name: 'Anexar laudo digitalizado' });
+      const botao = within(form).getByRole('button', { name: 'Anexar laudo' });
+      expect(botao).toBeDisabled();
+      const arquivo = pdf();
+      await usuario.upload(within(form).getByLabelText(/Laudo digitalizado/), arquivo);
+      await usuario.click(botao);
+
+      expect(anexos).toHaveBeenCalledWith('NN-2026-ABCDEFGH', arquivo);
+      expect(await screen.findByText('Laudo digitalizado anexado.')).toBeInTheDocument();
+      expect(screen.getByText(/Laudo digitalizado \(PDF, 2 KB\), anexado por Ana/)).toBeInTheDocument();
+      expect(screen.queryByRole('form', { name: 'Anexar laudo digitalizado' })).not.toBeInTheDocument();
+    });
+
+    it('(!) arquivo de outro tipo ou acima de 20 MB: recusado antes de enviar', async () => {
+      const usuario = userEvent.setup({ applyAccept: false });
+      abrir();
+      const form = await screen.findByRole('form', { name: 'Anexar laudo digitalizado' });
+      await usuario.upload(within(form).getByLabelText(/Laudo digitalizado/), pdf(10, 'text/html'));
+      expect(within(form).getByRole('alert')).toHaveTextContent('Use um arquivo PDF, JPG ou PNG.');
+      await usuario.upload(within(form).getByLabelText(/Laudo digitalizado/), pdf(20 * 1024 * 1024 + 1));
+      expect(within(form).getByRole('alert')).toHaveTextContent('O arquivo passa de 20 MB.');
+      expect(within(form).getByRole('button', { name: 'Anexar laudo' })).toBeDisabled();
+      expect(anexos).not.toHaveBeenCalled();
+    });
+
+    it('recusa do servidor aparece no formulário', async () => {
+      respostaDoAnexo = new ErroApi(409, 'O laudo digitalizado deste caso já foi anexado.');
+      const usuario = userEvent.setup();
+      abrir();
+      const form = await screen.findByRole('form', { name: 'Anexar laudo digitalizado' });
+      await usuario.upload(within(form).getByLabelText(/Laudo digitalizado/), pdf());
+      await usuario.click(within(form).getByRole('button', { name: 'Anexar laudo' }));
+      expect(await within(form).findByRole('alert')).toHaveTextContent('O laudo digitalizado deste caso já foi anexado.');
+    });
+
+    it('laudo anexado: "Abrir laudo" pede a URL assinada e abre numa aba nova', async () => {
+      if (!(estado instanceof Error) && estado.pericia) {
+        estado.pericia.laudo = { ...LAUDO, arquivo: { tipo: 'image/png', tamanho: 3 * 1024 * 1024, anexadoPor: 'Ana', anexadoEm: '2026-12-27 13:00:00' } };
+      }
+      const janela = { opener: {}, location: { href: '' }, close: vi.fn() };
+      const abrirJanela = vi.spyOn(window, 'open').mockReturnValue(janela as unknown as Window);
+      abrir();
+      expect(await screen.findByText(/Laudo digitalizado \(PNG, 3,0 MB\)/)).toBeInTheDocument();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Abrir laudo' }));
+      expect(abrirJanela).toHaveBeenCalledWith('', '_blank');
+      expect(aberturas).toHaveBeenCalledWith('NN-2026-ABCDEFGH');
+      await vi.waitFor(() => expect(janela.location.href).toBe('https://blob.exemplo/laudo-assinado'));
+      expect(janela.opener).toBeNull();
+      abrirJanela.mockRestore();
+    });
+
+    it('caso ainda sem laudo não oferece anexo', async () => {
+      estado = { caso: CASO, encaminhamento: ENCAMINHAMENTO, pericia: ENVIADO };
+      abrir();
+      await screen.findByRole('form', { name: 'Registrar laudo' });
+      expect(screen.queryByRole('form', { name: 'Anexar laudo digitalizado' })).not.toBeInTheDocument();
+    });
   });
 });

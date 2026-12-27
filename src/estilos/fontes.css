@@ -1,0 +1,12 @@
+/*
+ * Atkinson Hyperlegible: desenhada para baixa visão. Diferencia I/l/1 e O/0,
+ * o que importa nos códigos de caso ditados pelo rádio e lidos na viatura em
+ * movimento ou sob sol. Embutida no pacote (sem Google Fonts): funciona sem
+ * rede e não manda a quem abre a tela para servidor de terceiros.
+ * Só o subconjunto latino, que cobre os acentos do português.
+ */
+@import '@fontsource/atkinson-hyperlegible-next/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible-next/latin-600.css';
+@import '@fontsource/atkinson-hyperlegible-next/latin-700.css';
+@import '@fontsource/atkinson-hyperlegible-mono/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible-mono/latin-600.css';

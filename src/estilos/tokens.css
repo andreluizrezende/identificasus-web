@@ -1,28 +1,41 @@
+/*
+ * Tokens comuns ao console da regulação e ao app de campo (o arquivo é o mesmo
+ * nos dois repositórios: mude nos dois).
+ */
 :root {
-  --ink: #14161B;
-  --ink-2: #4B5261;
-  --ink-3: #737B8C;
-  --linha: #DCDFE5;
-  --linha-2: #EDEFF2;
+  /* Plantão: azul-ardósia da barra e do texto, no lugar do quase-preto. */
+  --ink: #1D2433;
+  --ink-2: #485165;
+  --ink-3: #6B7488;
+  --linha: #D5DAE2;
+  --linha-2: #E8EBF0;
   --superficie: #FFFFFF;
-  --fundo: #F4F5F3;
+  /* Gaze: fundo frio, de ambiente clínico. */
+  --fundo: #EEF1F4;
 
-  --primaria: #1B4DA8;
-  --primaria-escura: #143A80;
-  --primaria-clara: #EAF0FA;
+  /* Regulação: a cor das ações. */
+  --primaria: #1546A0;
+  --primaria-escura: #0E3478;
+  --primaria-clara: #E7EEFA;
 
-  --bom: #0F7A4F;
-  --bom-claro: #E6F3EC;
-  --atencao: #A66A00;
-  --atencao-claro: #FBF1DE;
+  /* Vermelho SAMU: identidade. Aparece num lugar só, o filete sob a barra. */
+  --samu: #D0102A;
+
+  /* Estados. Cores de triagem: só dizem situação, nunca enfeitam. */
+  --bom: #0B7348;
+  --bom-claro: #E3F2EA;
+  --atencao: #9A5B00;
+  --atencao-claro: #FBF0DC;
   --critico: #A3241C;
-  --critico-claro: #FAEAE8;
-  --ardosia: #3F4756;
+  --critico-claro: #FAE9E7;
+  --ardosia: #485165;
 
-  /* Usado em pe, com pressa e as vezes com luva. */
+  /* Usado em pé, com pressa e às vezes com luva. */
   --alvo-minimo: 44px;
-  --raio: 3px;
+  /* Controles arredondam um pouco; superfícies quase nada. */
+  --raio: 6px;
+  --raio-painel: 4px;
 
-  --fonte: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-  --fonte-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --fonte: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+  --fonte-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
 }

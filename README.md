@@ -28,6 +28,7 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
 | Em perícia | `/pericias` | `GET /api/regulacao/pericias` |
 | Caso em perícia: guia, envio e laudo | `/pericias/:coCaso` | `GET /api/regulacao/pericias/:coCaso`, `POST .../envio`, `POST .../laudo` |
+| Laudo digitalizado (no caso em perícia) | `/pericias/:coCaso` | `POST /api/regulacao/laudos/upload` (token do Blob), `POST/GET .../pericias/:coCaso/laudo/arquivo` |
 | Publicação na RNDS | `/rnds` | `GET /api/regulacao/rnds`, `POST .../envio`, `POST .../:coCaso/reenvio` |
 | Primeiro acesso ou senha esquecida | `/recuperar-senha` | `POST /api/sessao/recuperacao` e `.../confirmacao` |
 | Administração: profissionais | `/admin/profissionais` | `GET/POST /api/admin/profissionais`, `PATCH .../:id` |
@@ -98,6 +99,11 @@ campo continua recusada no login.
   nome do laudo, e o caso fica "Resolvido"; sem identificação, "Não
   resolvido". Não há integração com o IML: protocolo e laudo vêm dos
   documentos.
+- **Laudo digitalizado:** com o laudo registrado, a central anexa o arquivo
+  (PDF, JPG ou PNG, até 20 MB). O navegador envia direto ao Blob privado,
+  com token emitido pelo backend, que confere tipo e tamanho no próprio Blob
+  antes de gravar. Um arquivo por laudo, sem troca. "Abrir laudo" pede uma
+  URL assinada de 10 minutos e abre numa aba nova; abrir vai para a trilha.
 
 - **RNDS:** cada caso resolvido vira um registro de atendimento para a RNDS,
   identificado pelo CPF ou CNS que o cadastro de desaparecidos passa a pedir
@@ -108,8 +114,8 @@ campo continua recusada no login.
   publicação ligada. O envio é do servidor; hoje ela está **desligada**, à
   espera do credenciamento no DATASUS (ver o README do backend).
 
-**Ainda não existe:** anexar o laudo digitalizado (só número, data e
-resultado ficam no sistema).
+Manual de quem usa: [`docs/manual-do-usuario.md`](docs/manual-do-usuario.md).
+Visão do sistema inteiro: `docs/` do `identificasus-backend`.
 
 ## Stack
 

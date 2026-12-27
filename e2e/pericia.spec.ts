@@ -61,4 +61,31 @@ test.describe('envio à perícia (US-33)', () => {
     await expect(page.getByText('Laudo registrado: caso encerrado sem identificação.')).toBeVisible();
     await expect(page.locator('.titulo .etiqueta')).toHaveText('Não resolvido');
   });
+
+  test('(!) laudo digitalizado: envia o PDF direto ao armazenamento, anexa e abre', async ({ page }) => {
+    await page.goto(`/pericias/${CASO.coCaso}`);
+    const envio = page.getByRole('form', { name: 'Registrar envio' });
+    await envio.getByLabel('Unidade pericial').fill('IML');
+    await envio.getByLabel('Protocolo').fill('P-1');
+    await envio.getByRole('button', { name: 'Registrar envio' }).click();
+    const laudo = page.getByRole('form', { name: 'Registrar laudo' });
+    await laudo.getByRole('radio', { name: /Sem identificação/ }).check();
+    await laudo.getByLabel('Número do laudo').fill('L-9');
+    await laudo.getByRole('button', { name: 'Registrar laudo' }).click();
+
+    const anexo = page.getByRole('form', { name: 'Anexar laudo digitalizado' });
+    await anexo.getByLabel(/Laudo digitalizado/).setInputFiles({
+      name: 'laudo-L-9.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 laudo de teste'),
+    });
+    await anexo.getByRole('button', { name: 'Anexar laudo' }).click();
+    await expect(page.getByText('Laudo digitalizado anexado.')).toBeVisible();
+    await expect(page.getByText(/Laudo digitalizado \(PDF, 1 KB\), anexado por/)).toBeVisible();
+    await expect(anexo).toHaveCount(0);
+
+    // Aba nova: o dublê tem de valer no contexto, e não só nesta página.
+    await page.context().route('https://storefalso.private.blob.vercel-storage.com/**', (r) => r.fulfill({ contentType: 'text/plain', body: 'laudo' }));
+    const aba = page.waitForEvent('popup');
+    await page.getByRole('button', { name: 'Abrir laudo' }).click();
+    await (await aba).waitForURL(/storefalso\.private\.blob\.vercel-storage\.com\/assinado/);
+  });
 });

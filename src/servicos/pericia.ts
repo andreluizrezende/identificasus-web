@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { upload } from '@vercel/blob/client';
 import { requisitar } from './api';
+import { garantirTokenValido, obterSessao } from './sessao';
 import { esquemaCaso } from './regulacao';
 
 export { ErroApi } from './api';
@@ -28,6 +30,8 @@ export const esquemaLaudo = z.object({
   nomeIdentificado: z.string().nullable(),
   observacao: z.string().nullable(),
   registradoPor: z.string(),
+  /** Laudo digitalizado anexado; null enquanto não houver. */
+  arquivo: z.object({ tipo: z.string(), tamanho: z.number(), anexadoPor: z.string(), anexadoEm: z.string() }).nullable(),
 });
 export type LaudoRegistrado = z.infer<typeof esquemaLaudo>;
 
@@ -78,5 +82,56 @@ export function registrarLaudo(coCaso: string, dados: DadosDoLaudo): Promise<{ c
     `/regulacao/pericias/${encodeURIComponent(coCaso)}/laudo`,
     z.object({ coCaso: z.string(), stCaso: z.string() }),
     { method: 'POST', body: JSON.stringify(dados) },
+  );
+}
+
+const BASE = import.meta.env.VITE_API_URL ?? '/api';
+
+/** Mesmos limites do servidor: o navegador recusa antes de enviar. */
+export const TIPOS_DE_LAUDO: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
+export const TAMANHO_MAXIMO_DO_LAUDO = 20 * 1024 * 1024;
+/** Envio de até 20 MB numa rede lenta; passado isso, aborta e a pessoa tenta de novo. */
+export const LIMITE_DO_ENVIO_MS = 5 * 60_000;
+
+export const esquemaArquivoDoLaudo = esquemaLaudo.shape.arquivo.unwrap();
+export type ArquivoDoLaudo = z.infer<typeof esquemaArquivoDoLaudo>;
+
+/** Recusa local, com o motivo; null se o arquivo serve. */
+export function problemaNoArquivo(arquivo: File): string | null {
+  if (!TIPOS_DE_LAUDO[arquivo.type]) return 'Use um arquivo PDF, JPG ou PNG.';
+  if (arquivo.size === 0) return 'O arquivo está vazio.';
+  if (arquivo.size > TAMANHO_MAXIMO_DO_LAUDO) return 'O arquivo passa de 20 MB.';
+  return null;
+}
+
+/**
+ * Anexa o laudo digitalizado em dois passos: envia o arquivo direto ao Blob
+ * privado (o servidor só emite o token) e pede o anexo, que o servidor
+ * confere no Blob antes de gravar.
+ */
+export async function anexarLaudo(coCaso: string, arquivo: File, enviar: typeof upload = upload): Promise<ArquivoDoLaudo> {
+  const ext = TIPOS_DE_LAUDO[arquivo.type];
+  if (!ext) throw new Error('tipo de arquivo não permitido');
+  // O SDK não renova o token no meio do envio: renova antes.
+  await garantirTokenValido();
+  const token = obterSessao()?.token;
+  const caminho = `laudos/${coCaso}/${crypto.randomUUID()}.${ext}`;
+  await enviar(caminho, arquivo, {
+    access: 'private',
+    contentType: arquivo.type,
+    handleUploadUrl: `${BASE}/regulacao/laudos/upload`,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    abortSignal: AbortSignal.timeout(LIMITE_DO_ENVIO_MS),
+  });
+  return requisitar(`/regulacao/pericias/${encodeURIComponent(coCaso)}/laudo/arquivo`, esquemaArquivoDoLaudo, {
+    method: 'POST', body: JSON.stringify({ caminho }),
+  });
+}
+
+/** URL assinada de 10 minutos. Abrir o laudo entra na trilha. */
+export function abrirLaudo(coCaso: string): Promise<{ url: string; validaAte: string }> {
+  return requisitar(
+    `/regulacao/pericias/${encodeURIComponent(coCaso)}/laudo/arquivo`,
+    z.object({ url: z.string().url(), validaAte: z.string() }),
   );
 }

@@ -5,8 +5,10 @@ import { formatarCarimbo, formatarData, formatarOcorrencia } from '@/dominio/dat
 import { nomeDoEstado } from '@/dominio/prazo';
 import { buscarDesaparecidos } from '@/servicos/desaparecidos';
 import type { Desaparecido } from '@/servicos/desaparecidos';
-import { ErroApi, buscarPericia, registrarEnvio, registrarLaudo } from '@/servicos/pericia';
-import type { CasoEmPericia, DadosDoLaudo } from '@/servicos/pericia';
+import {
+  ErroApi, abrirLaudo, anexarLaudo, buscarPericia, problemaNoArquivo, registrarEnvio, registrarLaudo,
+} from '@/servicos/pericia';
+import type { ArquivoDoLaudo, CasoEmPericia, DadosDoLaudo } from '@/servicos/pericia';
 import { esquecerSessao, obterSessao } from '@/servicos/sessao';
 
 type Carga =
@@ -74,6 +76,7 @@ export function Pericia() {
 
           <Andamento
             dados={carga.dados}
+            aoAnexar={async () => { setAviso('Laudo digitalizado anexado.'); await carregar(); }}
             aoEnviar={async () => { setAviso('Envio registrado. O caso agora aguarda o laudo.'); await carregar(); }}
             aoRegistrarLaudo={async (stCaso) => {
               setAviso(stCaso === 'RESOLVIDO'
@@ -89,8 +92,9 @@ export function Pericia() {
   );
 }
 
-function Andamento({ dados, aoEnviar, aoRegistrarLaudo }: {
+function Andamento({ dados, aoEnviar, aoRegistrarLaudo, aoAnexar }: {
   dados: CasoEmPericia; aoEnviar: () => Promise<void>; aoRegistrarLaudo: (stCaso: string) => Promise<void>;
+  aoAnexar: () => Promise<void>;
 }) {
   const { caso, pericia } = dados;
   return (
@@ -121,6 +125,9 @@ function Andamento({ dados, aoEnviar, aoRegistrarLaudo }: {
           Registrado por {pericia.laudo.registradoPor}.
         </div>
       )}
+      {pericia?.laudo && (pericia.laudo.arquivo
+        ? <LaudoAnexado coCaso={caso.coCaso} arquivo={pericia.laudo.arquivo} />
+        : <AnexarLaudo coCaso={caso.coCaso} aoAnexar={aoAnexar} />)}
     </section>
   );
 }
@@ -327,5 +334,93 @@ function Guia({ dados }: { dados: CasoEmPericia }) {
         <div><span>Recebida por (unidade pericial)</span>&nbsp;</div>
       </footer>
     </article>
+  );
+}
+
+function tamanhoLegivel(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+const NOME_DO_TIPO: Record<string, string> = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG' };
+
+/**
+ * Laudo digitalizado (cópia do documento já registrado). Um arquivo, sem
+ * troca: é documento de registro.
+ */
+function AnexarLaudo({ coCaso, aoAnexar }: { coCaso: string; aoAnexar: () => Promise<void> }) {
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  function escolher(f: File | null) {
+    setArquivo(f);
+    setErro(f ? problemaNoArquivo(f) : null);
+  }
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!arquivo || problemaNoArquivo(arquivo)) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      await anexarLaudo(coCaso, arquivo);
+      await aoAnexar();
+    } catch (falha) {
+      setErro(falha instanceof ErroApi ? falha.message : 'Não foi possível enviar o arquivo. Confira a conexão e tente de novo.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="decisao" onSubmit={(e) => void enviar(e)} aria-label="Anexar laudo digitalizado">
+      <label className="campo"><span>Laudo digitalizado (PDF, JPG ou PNG, até 20 MB)</span>
+        <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => escolher(e.target.files?.[0] ?? null)} />
+      </label>
+      <p className="dica">Depois de anexado, o arquivo não pode ser trocado. Confira se é o laudo deste caso.</p>
+      {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
+      <button type="submit" className="botao" disabled={!arquivo || problemaNoArquivo(arquivo) !== null || ocupado}>
+        {ocupado ? 'Enviando…' : 'Anexar laudo'}
+      </button>
+    </form>
+  );
+}
+
+function LaudoAnexado({ coCaso, arquivo }: { coCaso: string; arquivo: ArquivoDoLaudo }) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function ver() {
+    setOcupado(true);
+    setErro(null);
+    // Aberta antes do await: navegador bloqueia janela aberta depois dele.
+    const janela = window.open('', '_blank');
+    try {
+      const { url } = await abrirLaudo(coCaso);
+      if (janela) {
+        janela.opener = null;
+        janela.location.href = url;
+      } else {
+        window.location.assign(url);
+      }
+    } catch (falha) {
+      janela?.close();
+      setErro(falha instanceof ErroApi ? falha.message : 'Não foi possível abrir o laudo.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="laudo-anexado">
+      <p>
+        Laudo digitalizado ({NOME_DO_TIPO[arquivo.tipo] ?? arquivo.tipo}, {tamanhoLegivel(arquivo.tamanho)}),
+        anexado por {arquivo.anexadoPor} em {formatarCarimbo(arquivo.anexadoEm)}.
+      </p>
+      <button type="button" className="botao-secundario" onClick={() => void ver()} disabled={ocupado}>
+        {ocupado ? 'Abrindo…' : 'Abrir laudo'}
+      </button>
+      {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
+    </div>
   );
 }
