@@ -5,7 +5,7 @@ Salvador** e para quem cuida do **cadastro de profissionais e aparelhos**. Ele
 explica, tela por tela, como acompanhar os casos de pessoas atendidas sem
 identificação e como chegar a uma decisão segura.
 
-Endereço: **https://identificasus-web.vercel.app**. Use um navegador
+Endereço: **https://identificasus.iabiohub.com**. Use um navegador
 atualizado (Google Chrome, Microsoft Edge ou Firefox) num computador.
 
 > **O sistema sugere; quem decide é a central.** Nenhuma pessoa é ligada a um

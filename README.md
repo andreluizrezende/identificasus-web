@@ -228,7 +228,7 @@ proxy, e não CORS, como no app.
 
 ## Produção
 
-Publicado em **https://identificasus-web.vercel.app** (projeto
+Publicado em **https://identificasus.iabiohub.com** (também em https://identificasus-web.vercel.app) (projeto
 `identificasus-web` na Vercel, ligado a este repositório: push na `main`
 publica sozinho). Não há variável de ambiente: o endereço do backend está no
 `vercel.json`, e o console não guarda segredo nenhum.
