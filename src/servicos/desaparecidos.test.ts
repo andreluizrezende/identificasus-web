@@ -27,7 +27,7 @@ describe('serviço de desaparecidos', () => {
     fetchFalso.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ codigo: 'DES-2026-ABCDEF' }, 201));
     await buscarDesaparecidos();
     const r = await cadastrarDesaparecido({
-      nome: 'Maria', dataNascimento: null, idade: null, sexo: 'F', racaCor: null, estaturaCm: null, tipagem: null,
+      nome: 'Maria', cpf: null, cns: null, dataNascimento: null, idade: null, sexo: 'F', racaCor: null, estaturaCm: null, tipagem: null,
       marcas: null, vestuario: null, dataDesaparecimento: '2026-09-01', localDesaparecimento: null,
       fonte: 'Ligação', contato: 'Joana', telefone: null,
     });

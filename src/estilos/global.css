@@ -343,3 +343,11 @@ a.botao { display: inline-block; text-decoration: none; }
   .guia .tabela { font-size: 12px; }
   .guia tr { break-inside: avoid; }
 }
+
+/* Publicação na RNDS. */
+.resumo-rnds { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; padding: 0; margin: 16px 0; }
+.resumo-rnds li { border: 1px solid var(--linha); border-radius: var(--raio); padding: 8px 14px; background: var(--superficie); color: var(--ink-2); }
+.resumo-rnds strong { color: var(--ink); font-size: 18px; margin-right: 4px; }
+.resumo-erro strong, .situacao-erro { color: var(--critico); }
+.resumo-sem_identificador strong, .situacao-sem_identificador { color: var(--atencao); }
+.resumo-enviado strong, .situacao-enviado { color: var(--bom); }

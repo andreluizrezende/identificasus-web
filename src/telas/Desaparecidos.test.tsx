@@ -28,14 +28,14 @@ vi.mock('@/servicos/desaparecidos', async (original) => ({
 const { ErroApi } = await import('@/servicos/desaparecidos');
 
 const MARIA: Servico.Desaparecido = {
-  codigo: 'DES-2026-MARIA1', nome: 'Maria da Silva', dataNascimento: '1996-03-10', idade: null,
+  codigo: 'DES-2026-MARIA1', nome: 'Maria da Silva', cpf: '52998224725', cns: null, dataNascimento: '1996-03-10', idade: null,
   sexo: 'F', racaCor: 'PARDA', estaturaCm: 162, tipagem: 'O', marcas: null, vestuario: null,
   dataDesaparecimento: '2026-09-01', localDesaparecimento: 'Liberdade', fonte: 'Ligação da filha',
   contato: 'Joana (filha)', telefone: '71999990000', situacao: 'PROCURADO',
   cadastradoPor: 'Regulador', cadastradoEm: '2026-09-02 10:00:00.000000',
 };
 const JOSE: Servico.Desaparecido = {
-  ...MARIA, codigo: 'DES-2026-JOSE22', nome: 'José Santos', situacao: 'LOCALIZADO', dataNascimento: null, idade: 50,
+  ...MARIA, codigo: 'DES-2026-JOSE22', nome: 'José Santos', situacao: 'LOCALIZADO', dataNascimento: null, idade: 50, cpf: null,
 };
 
 function abrir() {
@@ -66,7 +66,36 @@ describe('tela de desaparecidos', () => {
     const jose = screen.getByText('José Santos').closest('tr')!;
     expect(jose).toHaveTextContent('50 anos ao desaparecer');
     expect(jose).toHaveClass('linha-inativa');
+    // RNDS: quem tem CPF mostra; quem não tem avisa que não publica.
+    expect(maria).toHaveTextContent('CPF 529.982.247-25');
+    expect(jose).toHaveTextContent('Sem CPF nem CNS: não vai para a RNDS');
   });
+
+  it('(!) CPF com dígito errado não sai do formulário; certo vai só com dígitos', async () => {
+    const usuario = userEvent.setup();
+    abrir();
+    const form = await screen.findByRole('form', { name: 'Cadastrar desaparecido' });
+    // Colar, e não digitar: são muitos campos, e digitar um a um passa do tempo do teste.
+    const preencher = async (rotulo: string, valor: string) => {
+      const campo = within(form).getByLabelText(rotulo);
+      await usuario.clear(campo);
+      await usuario.click(campo);
+      await usuario.paste(valor);
+    };
+    await preencher('Nome', 'Carlos Lima');
+    await preencher('Desapareceu em', '2026-10-01');
+    await preencher('Fonte', 'BO 123/2026');
+    await preencher('Contato', 'Irmã');
+    await preencher('CPF (opcional)', '529.982.247-26');
+    await usuario.click(within(form).getByRole('button', { name: 'Cadastrar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('CPF inválido');
+    expect(chamadas).not.toHaveBeenCalledWith('cadastrar', expect.anything());
+
+    await preencher('CPF (opcional)', '529.982.247-25');
+    await preencher('CNS (opcional)', '700 0000 0000 0005');
+    await usuario.click(within(form).getByRole('button', { name: 'Cadastrar' }));
+    expect(chamadas).toHaveBeenCalledWith('cadastrar', expect.objectContaining({ cpf: '52998224725', cns: '700000000000005' }));
+  }, 15_000);
 
   it('cadastra só com o mínimo, mandando null no que ficou vazio', async () => {
     const usuario = userEvent.setup();
@@ -82,7 +111,7 @@ describe('tela de desaparecidos', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Carlos Lima cadastrado como DES-2026-NOVO22');
     expect(chamadas).toHaveBeenCalledWith('cadastrar', {
-      nome: 'Carlos Lima', dataNascimento: null, idade: null, sexo: 'M', racaCor: null, estaturaCm: 175,
+      nome: 'Carlos Lima', cpf: null, cns: null, dataNascimento: null, idade: null, sexo: 'M', racaCor: null, estaturaCm: 175,
       tipagem: null, marcas: null, vestuario: null, dataDesaparecimento: '2026-10-01', localDesaparecimento: null,
       fonte: 'BO 123/2026', contato: 'Irmã', telefone: null,
     });

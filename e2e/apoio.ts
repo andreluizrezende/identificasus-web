@@ -208,6 +208,27 @@ export async function simularBackend(
     };
     return r.fulfill({ json: { coCaso: CASO.coCaso, stCaso: stPericia } });
   });
+  // RNDS: desligada, com um caso parado por falta de CPF/CNS.
+  const eventosRnds = [
+    { coCaso: CASO.coCaso, situacao: 'SEM_IDENTIFICADOR', tentativas: 0, proximaTentativa: null,
+      ultimoErro: 'A pessoa identificada não tem CPF nem CNS no cadastro de desaparecidos.', codigoRnds: null,
+      criadoEm: '2026-10-02 15:00:00.000000', enviadoEm: null },
+  ];
+  await page.route('**/api/regulacao/rnds', (r) => exigeToken(r) && r.fulfill({
+    json: {
+      habilitada: false, ambiente: 'homologacao', erroDeConfiguracao: null,
+      resumo: {
+        PENDENTE: eventosRnds.filter((e) => e.situacao === 'PENDENTE').length, ENVIADO: 0,
+        SEM_IDENTIFICADOR: eventosRnds.filter((e) => e.situacao === 'SEM_IDENTIFICADOR').length, ERRO: 0,
+      },
+      eventos: eventosRnds,
+    },
+  }));
+  await page.route('**/api/regulacao/rnds/*/reenvio', (r) => {
+    if (!exigeToken(r)) return;
+    for (const e of eventosRnds) Object.assign(e, { situacao: 'PENDENTE', ultimoErro: null, proximaTentativa: '2026-10-02 15:10:00.000000' });
+    return r.fulfill({ status: 204 });
+  });
   await page.route('**/api/regulacao/casos/*/candidatos', (r) => exigeToken(r) && r.fulfill({ json: CANDIDATOS }));
   await page.route('**/api/sessao', (r) =>
     r.request().method() === 'DELETE'

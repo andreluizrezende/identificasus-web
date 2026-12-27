@@ -28,6 +28,7 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
 | Em perícia | `/pericias` | `GET /api/regulacao/pericias` |
 | Caso em perícia: guia, envio e laudo | `/pericias/:coCaso` | `GET /api/regulacao/pericias/:coCaso`, `POST .../envio`, `POST .../laudo` |
+| Publicação na RNDS | `/rnds` | `GET /api/regulacao/rnds`, `POST .../envio`, `POST .../:coCaso/reenvio` |
 | Primeiro acesso ou senha esquecida | `/recuperar-senha` | `POST /api/sessao/recuperacao` e `.../confirmacao` |
 | Administração: profissionais | `/admin/profissionais` | `GET/POST /api/admin/profissionais`, `PATCH .../:id` |
 | Administração: aparelhos e estações | `/admin/aparelhos` | `GET/POST /api/admin/aparelhos`, `POST .../:codigo/revogar` |
@@ -96,6 +97,15 @@ campo continua recusada no login.
   resolvido". Não há integração com o IML: protocolo e laudo vêm dos
   documentos.
 
+- **RNDS:** cada caso resolvido vira um registro de atendimento para a RNDS,
+  identificado pelo CPF ou CNS que o cadastro de desaparecidos passa a pedir
+  (opcionais, com dígito verificador conferido na tela). A aba "RNDS" mostra
+  se a publicação está ligada, a contagem e cada caso: na fila, enviado, sem
+  CPF/CNS ou com erro. "Tentar de novo" devolve à fila os parados (por
+  exemplo, depois de acrescentar o CPF); "Enviar agora" aparece só com a
+  publicação ligada. O envio é do servidor; hoje ela está **desligada**, à
+  espera do credenciamento no DATASUS (ver o README do backend).
+
 **Ainda não existe:** retirar uma proposta de vínculo (quem propôs espera a
 segunda conferência) e anexar o laudo digitalizado (só número, data e
 resultado ficam no sistema).
@@ -160,8 +170,9 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 | `servicos/regulacao.test.ts` | URLs, código codificado, escore e candidatos descartados pelo esquema do detalhe |
 | `servicos/desaparecidos.test.ts` | URLs, PATCH com 204, escore fora de 0 a 100 e resultado desconhecido recusados |
 | `servicos/vinculo.test.ts` | URLs da proposta e da conferência, justificativa aparada, situação desconhecida recusada |
+| `servicos/rnds.test.ts`, `dominio/documentos.test.ts` | URLs do painel, do envio e do reenvio; situação desconhecida recusada; dígitos de CPF e CNS |
 | `servicos/pericia.test.ts` | URLs da lista, do caso, do envio (204) e do laudo; resultado desconhecido recusado |
-| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, propostas conferidas), Desaparecidos (cadastro, correção, situação), Pericias e Pericia (guia, impressão, envio, laudo com e sem identificação, só procurados na lista) e admin/: estados de carga, erro, 401, 404 e 409 |
+| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, propostas conferidas), Desaparecidos (cadastro, correção, situação), Pericias e Pericia (guia, impressão, envio, laudo com e sem identificação, só procurados na lista), Rnds (desligada, sem certificado, reenvio, enviar agora), CPF/CNS no cadastro e admin/: estados de carga, erro, 401, 404 e 409 |
 | `componentes/componentes.test.tsx` | `Protegida` e `Moldura` (abas de cada área) |
 
 **Interface** (`e2e/`), com Playwright. O backend é simulado com `page.route`
@@ -173,6 +184,7 @@ de API nem de banco no ar.
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
 | `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, segunda conferência às cegas (confirmar e recusar) |
+| `rnds.spec.ts` | aba RNDS desligada, caso sem CPF/CNS devolvido à fila, CPF e CNS no cadastro |
 | `pericia.spec.ts` | aba Perícia, guia com os dados do caso, envio com protocolo, laudo identificado (resolvido e pessoa localizada) e sem identificação |
 
 > **Dublê de serviço nos testes de tela é função comum, e não `vi.fn` que
@@ -199,7 +211,7 @@ src/
 ├── dominio/       regras puras: prazo, datas, nomes de estado
 ├── servicos/      sessão, cliente HTTP, regulação, desaparecidos, vínculo e administração (Zod em toda resposta)
 ├── componentes/   Moldura (barra do console) e Protegida (exige sessão)
-├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Vinculo, Desaparecidos, Pericias, Pericia; admin/ Profissionais e Aparelhos
+├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Vinculo, Desaparecidos, Pericias, Pericia, Rnds; admin/ Profissionais e Aparelhos
 └── estilos/       tokens (os mesmos do app de campo) e CSS global
 e2e/               testes de interface e o backend simulado
 ```

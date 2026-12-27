@@ -6,6 +6,7 @@ import { Entrar } from '@/telas/Entrar';
 import { Fila } from '@/telas/Fila';
 import { Pericia } from '@/telas/Pericia';
 import { Pericias } from '@/telas/Pericias';
+import { Rnds } from '@/telas/Rnds';
 import { RecuperarSenha } from '@/telas/RecuperarSenha';
 import { Aparelhos } from '@/telas/admin/Aparelhos';
 import { Profissionais } from '@/telas/admin/Profissionais';
@@ -18,6 +19,7 @@ export const rotas = [
   { path: '/desaparecidos', element: <Protegida><Desaparecidos /></Protegida> },
   { path: '/pericias', element: <Protegida><Pericias /></Protegida> },
   { path: '/pericias/:coCaso', element: <Protegida><Pericia /></Protegida> },
+  { path: '/rnds', element: <Protegida><Rnds /></Protegida> },
   { path: '/admin/profissionais', element: <Protegida finalidade="ADMINISTRACAO"><Profissionais /></Protegida> },
   { path: '/admin/aparelhos', element: <Protegida finalidade="ADMINISTRACAO"><Aparelhos /></Protegida> },
   { path: '/admin', element: <Navigate to="/admin/profissionais" replace /> },

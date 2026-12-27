@@ -38,6 +38,9 @@ export function rotuloDe(lista: readonly { valor: string; rotulo: string }[], va
 export const esquemaDesaparecido = z.object({
   codigo: z.string(),
   nome: z.string(),
+  // CPF e CNS (RNDS): ausentes em servidor anterior ao db/17, então opcionais.
+  cpf: z.string().nullish().transform((v) => v ?? null),
+  cns: z.string().nullish().transform((v) => v ?? null),
   dataNascimento: z.string().nullable(),
   idade: z.number().nullable(),
   sexo: z.string().nullable(),
@@ -60,6 +63,9 @@ export type Desaparecido = z.infer<typeof esquemaDesaparecido>;
 /** O que o formulário manda. Campo vazio vai como null. */
 export interface DadosDoDesaparecido {
   nome: string;
+  /** Só dígitos. É o que deixa o caso resolvido ir para a RNDS. */
+  cpf: string | null;
+  cns: string | null;
   dataNascimento: string | null;
   idade: number | null;
   sexo: string | null;

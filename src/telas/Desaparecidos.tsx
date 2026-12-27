@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Moldura } from '@/componentes/Moldura';
+import { cnsValido, cpfValido, formatarCns, formatarCpf, soDigitos } from '@/dominio/documentos';
 import { formatarData } from '@/dominio/datas';
 import {
   ErroApi, RACAS_CORES, SEXOS, SITUACOES, TIPAGENS,
@@ -119,6 +120,9 @@ export function Desaparecidos() {
                 <td>
                   <strong>{d.nome}</strong>
                   <small className="celula-nota mono">{d.codigo}</small>
+                  <small className="celula-nota">
+                    {d.cpf ? `CPF ${formatarCpf(d.cpf)}` : d.cns ? `CNS ${formatarCns(d.cns)}` : 'Sem CPF nem CNS: não vai para a RNDS'}
+                  </small>
                 </td>
                 <td>
                   {formatarData(d.dataDesaparecimento)}
@@ -172,14 +176,15 @@ function caracteristicas(d: Desaparecido): string {
 
 /** Campos do formulário: tudo texto, como o input devolve. */
 interface Campos {
-  nome: string; dataNascimento: string; idade: string; sexo: string; racaCor: string;
+  nome: string; cpf: string; cns: string; dataNascimento: string; idade: string; sexo: string; racaCor: string;
   estaturaCm: string; tipagem: string; marcas: string; vestuario: string;
   dataDesaparecimento: string; localDesaparecimento: string; fonte: string; contato: string; telefone: string;
 }
 
 function camposDe(d?: Desaparecido): Campos {
   return {
-    nome: d?.nome ?? '', dataNascimento: d?.dataNascimento ?? '', idade: d?.idade?.toString() ?? '',
+    nome: d?.nome ?? '', cpf: d?.cpf ? formatarCpf(d.cpf) : '', cns: d?.cns ? formatarCns(d.cns) : '',
+    dataNascimento: d?.dataNascimento ?? '', idade: d?.idade?.toString() ?? '',
     sexo: d?.sexo ?? '', racaCor: d?.racaCor ?? '', estaturaCm: d?.estaturaCm?.toString() ?? '',
     tipagem: d?.tipagem ?? '', marcas: d?.marcas ?? '', vestuario: d?.vestuario ?? '',
     dataDesaparecimento: d?.dataDesaparecimento ?? '', localDesaparecimento: d?.localDesaparecimento ?? '',
@@ -193,6 +198,8 @@ const numeroOuNulo = (v: string): number | null => (v.trim() === '' ? null : Num
 function dadosDoFormulario(c: Campos): DadosDoDesaparecido {
   return {
     nome: c.nome.trim(),
+    cpf: soDigitos(c.cpf) || null,
+    cns: soDigitos(c.cns) || null,
     dataNascimento: textoOuNulo(c.dataNascimento),
     // Com o nascimento, a idade sai dele: as duas juntas poderiam discordar.
     idade: c.dataNascimento ? null : numeroOuNulo(c.idade),
@@ -225,6 +232,14 @@ function FormularioDesaparecido({ titulo, rotuloDoBotao, inicial, aoEnviar, aoCa
 
   async function enviar(e: React.FormEvent): Promise<void> {
     e.preventDefault();
+    if (soDigitos(c.cpf) && !cpfValido(c.cpf)) {
+      setErro('CPF inválido: confira os dígitos.');
+      return;
+    }
+    if (soDigitos(c.cns) && !cnsValido(c.cns)) {
+      setErro('CNS inválido: confira os 15 dígitos.');
+      return;
+    }
     setErro(null);
     setOcupado(true);
     try {
@@ -245,6 +260,12 @@ function FormularioDesaparecido({ titulo, rotuloDoBotao, inicial, aoEnviar, aoCa
       <div className="formulario-grade">
         <label className="campo"><span>Nome</span>
           <input required minLength={3} maxLength={120} value={c.nome} onChange={muda('nome')} />
+        </label>
+        <label className="campo"><span>CPF (opcional)</span>
+          <input inputMode="numeric" maxLength={14} value={c.cpf} onChange={muda('cpf')} className="mono" placeholder="000.000.000-00" />
+        </label>
+        <label className="campo"><span>CNS (opcional)</span>
+          <input inputMode="numeric" maxLength={18} value={c.cns} onChange={muda('cns')} className="mono" />
         </label>
         <label className="campo"><span>Desapareceu em</span>
           <input required type="date" max={hoje} value={c.dataDesaparecimento} onChange={muda('dataDesaparecimento')} />
