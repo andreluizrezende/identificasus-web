@@ -115,6 +115,29 @@ test.describe('vínculo com dupla conferência (US-30)', () => {
     await expect(page.getByRole('region', { name: 'Decisão' })).toHaveCount(0);
   });
 
+  test('(!) quem propôs retira a proposta: o caso volta à fila, e a retirada fica entre as anteriores', async ({ page }) => {
+    await page.goto(`/casos/${CASO.coCaso}`);
+    await page.getByRole('button', { name: 'Comparar com desaparecidos' }).click();
+    const primeiro = page.getByRole('region', { name: 'Candidatos' }).getByRole('listitem').first();
+    await primeiro.getByText('Lado a lado').click();
+    await primeiro.getByRole('button', { name: `Propor vínculo com ${DESAPARECIDA.nome}` }).click();
+    await primeiro.getByLabel('Justificativa').fill('Sexo, estatura e idade batem com o cadastro.');
+    await primeiro.getByRole('button', { name: 'Enviar para conferência' }).click();
+
+    const vinculo = page.getByRole('region', { name: 'Vínculo' });
+    await vinculo.getByRole('button', { name: 'Retirar proposta' }).click();
+    const retirada = vinculo.getByRole('form', { name: 'Retirar proposta' });
+    await retirada.getByLabel('Por que retirar').fill('Escolhi o cadastro errado na comparação.');
+    await retirada.getByRole('button', { name: 'Confirmar retirada' }).click();
+
+    await expect(page.locator('.titulo .etiqueta')).toHaveText('Em análise');
+    await expect(page.getByRole('region', { name: 'Candidatos' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Decisão' })).toBeVisible();
+    const anterior = page.getByRole('region', { name: 'Vínculo' }).getByRole('listitem');
+    await expect(anterior).toContainText('retirado por quem propôs');
+    await expect(anterior).toContainText('Escolhi o cadastro errado na comparação.');
+  });
+
   test('recusar devolve o caso à fila, com candidatos e decisão de novo', async ({ page }) => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await simularBackend(page, { vinculoPendente: PROPOSTA_DE_OUTRA_PESSOA });

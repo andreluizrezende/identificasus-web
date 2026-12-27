@@ -24,7 +24,7 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Fotos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/fotos` |
 | Decisão do caso (no detalhe) | `/casos/:coCaso` | `POST /api/regulacao/casos/:coCaso/decisao` |
 | Candidatos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/candidatos` |
-| Vínculo e segunda conferência (no detalhe) | `/casos/:coCaso` | `GET/POST /api/regulacao/casos/:coCaso/vinculo`, `POST .../vinculo/conferencia` |
+| Vínculo e segunda conferência (no detalhe) | `/casos/:coCaso` | `GET/POST /api/regulacao/casos/:coCaso/vinculo`, `POST .../vinculo/conferencia`, `POST .../vinculo/retirada` |
 | Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
 | Em perícia | `/pericias` | `GET /api/regulacao/pericias` |
 | Caso em perícia: guia, envio e laudo | `/pericias/:coCaso` | `GET /api/regulacao/pericias/:coCaso`, `POST .../envio`, `POST .../laudo` |
@@ -81,7 +81,9 @@ campo continua recusada no login.
   pessoa (quem propôs não pode) vê o caso e o candidato lado a lado, **sem a
   justificativa de quem propôs**, e confirma ou recusa com a própria.
   Confirmado, o caso fica "Resolvido" e a pessoa sai dos procurados;
-  recusado, volta para a fila. Propostas já conferidas aparecem com as duas
+  recusado, volta para a fila. Antes da conferência, quem propôs pode
+  **retirar a proposta** com justificativa, e o caso volta para a fila. Propostas
+  anteriores (conferidas ou retiradas) aparecem com as duas
   justificativas.
 - **Decisão:** "Não resolvido" ou "Encaminhar à perícia", com motivo
   obrigatório (10 a 300 caracteres) que vai para o histórico com o autor. O
@@ -106,8 +108,7 @@ campo continua recusada no login.
   publicação ligada. O envio é do servidor; hoje ela está **desligada**, à
   espera do credenciamento no DATASUS (ver o README do backend).
 
-**Ainda não existe:** retirar uma proposta de vínculo (quem propôs espera a
-segunda conferência) e anexar o laudo digitalizado (só número, data e
+**Ainda não existe:** anexar o laudo digitalizado (só número, data e
 resultado ficam no sistema).
 
 ## Stack
@@ -172,7 +173,7 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 | `servicos/vinculo.test.ts` | URLs da proposta e da conferência, justificativa aparada, situação desconhecida recusada |
 | `servicos/rnds.test.ts`, `dominio/documentos.test.ts` | URLs do painel, do envio e do reenvio; situação desconhecida recusada; dígitos de CPF e CNS |
 | `servicos/pericia.test.ts` | URLs da lista, do caso, do envio (204) e do laudo; resultado desconhecido recusado |
-| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, propostas conferidas), Desaparecidos (cadastro, correção, situação), Pericias e Pericia (guia, impressão, envio, laudo com e sem identificação, só procurados na lista), Rnds (desligada, sem certificado, reenvio, enviar agora), CPF/CNS no cadastro e admin/: estados de carga, erro, 401, 404 e 409 |
+| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, retirada por quem propôs, propostas anteriores), Desaparecidos (cadastro, correção, situação), Pericias e Pericia (guia, impressão, envio, laudo com e sem identificação, só procurados na lista), Rnds (desligada, sem certificado, reenvio, enviar agora), CPF/CNS no cadastro e admin/: estados de carga, erro, 401, 404 e 409 |
 | `componentes/componentes.test.tsx` | `Protegida` e `Moldura` (abas de cada área) |
 
 **Interface** (`e2e/`), com Playwright. O backend é simulado com `page.route`
@@ -183,7 +184,7 @@ de API nem de banco no ar.
 |---|---|
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
-| `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, segunda conferência às cegas (confirmar e recusar) |
+| `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, retirada por quem propôs, segunda conferência às cegas (confirmar e recusar) |
 | `rnds.spec.ts` | aba RNDS desligada, caso sem CPF/CNS devolvido à fila, CPF e CNS no cadastro |
 | `pericia.spec.ts` | aba Perícia, guia com os dados do caso, envio com protocolo, laudo identificado (resolvido e pessoa localizada) e sem identificação |
 

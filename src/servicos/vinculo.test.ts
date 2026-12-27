@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buscarVinculos, conferirVinculo, esquemaVinculosDoCaso, proporVinculo } from './vinculo';
+import { buscarVinculos, conferirVinculo, esquemaVinculosDoCaso, proporVinculo, retirarVinculo } from './vinculo';
 
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
@@ -30,6 +30,13 @@ describe('serviço do vínculo', () => {
     fetchFalso.mockResolvedValueOnce(json({ coCaso: 'NN-1', stCaso: 'RESOLVIDO' }));
     expect(await conferirVinculo('NN-1', 'CONFIRMAR', 'Fotos conferem.')).toEqual({ coCaso: 'NN-1', stCaso: 'RESOLVIDO' });
     expect(fetchFalso.mock.calls[0]?.[0]).toBe('/api/regulacao/casos/NN-1/vinculo/conferencia');
+  });
+
+  it('retira em .../vinculo/retirada, com a justificativa aparada', async () => {
+    fetchFalso.mockResolvedValueOnce(json({ coCaso: 'NN-1', stCaso: 'ANALISE' }));
+    expect(await retirarVinculo('NN-1', '  Escolhi o cadastro errado.  ')).toEqual({ coCaso: 'NN-1', stCaso: 'ANALISE' });
+    expect(fetchFalso.mock.calls[0]?.[0]).toBe('/api/regulacao/casos/NN-1/vinculo/retirada');
+    expect(fetchFalso.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: '{"justificativa":"Escolhi o cadastro errado."}' });
   });
 
   it('situação desconhecida numa proposta conferida não passa pelo esquema', () => {

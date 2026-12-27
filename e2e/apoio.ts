@@ -131,6 +131,7 @@ export async function simularBackend(
   // Vínculo do CASO: propor abre (como "minha" proposta); conferir fecha.
   let pendente: Record<string, unknown> | null = opcoes.vinculoPendente ?? null;
   let stCaso = pendente ? 'ADJUDICACAO' : CASO.stCaso;
+  const anteriores: Array<Record<string, unknown>> = [];
   await page.route('**/api/regulacao/casos/*/vinculo', async (r) => {
     if (!exigeToken(r)) return;
     if (r.request().method() === 'POST') {
@@ -143,7 +144,20 @@ export async function simularBackend(
       stCaso = 'ADJUDICACAO';
       return r.fulfill({ status: 201, json: { coCaso: CASO.coCaso, stCaso } });
     }
-    return r.fulfill({ json: { pendente, anteriores: [] } });
+    return r.fulfill({ json: { pendente, anteriores } });
+  });
+  await page.route('**/api/regulacao/casos/*/vinculo/retirada', async (r) => {
+    if (!exigeToken(r) || !pendente) return;
+    const { justificativa } = r.request().postDataJSON() as { justificativa: string };
+    const candidato = pendente.candidato as { codigo: string; nome: string };
+    anteriores.unshift({
+      codigoDesaparecido: candidato.codigo, nomeDesaparecido: candidato.nome, situacao: 'RETIRADO',
+      propostoPor: pendente.propostoPor, propostoEm: pendente.propostoEm, justificativaProposta: pendente.justificativa,
+      conferidoPor: pendente.propostoPor, conferidoEm: '2026-10-02 14:30:00.000000', justificativaConferencia: justificativa,
+    });
+    pendente = null;
+    stCaso = 'ANALISE';
+    return r.fulfill({ json: { coCaso: CASO.coCaso, stCaso } });
   });
   await page.route('**/api/regulacao/casos/*/vinculo/conferencia', async (r) => {
     if (!exigeToken(r)) return;

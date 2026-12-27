@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatarCarimbo } from '@/dominio/datas';
 import {
-  ErroApi, JUSTIFICATIVA_MAXIMA, JUSTIFICATIVA_MINIMA, conferirVinculo,
+  ErroApi, JUSTIFICATIVA_MAXIMA, JUSTIFICATIVA_MINIMA, conferirVinculo, retirarVinculo,
 } from '@/servicos/vinculo';
 import type { DecisaoDaConferencia, VinculoDecidido, VinculoPendente } from '@/servicos/vinculo';
 import { CabecalhoDoCandidato, LadoALado } from './Candidatos';
@@ -16,6 +16,9 @@ import { CabecalhoDoCandidato, LadoALado } from './Candidatos';
  * (!) ÀS CEGAS. Quem confere vê o caso e o candidato lado a lado, mas não a
  *     justificativa de quem propôs: o servidor nem a manda. Depois de
  *     decidida, a proposta aparece com as duas justificativas.
+ *
+ * (!) QUEM PROPÔS PODE RETIRAR, ANTES DA CONFERÊNCIA. O caso volta para a
+ *     fila; quem discorda de uma proposta alheia confere e recusa.
  */
 export function PainelDoVinculo({ coCaso, pendente, anteriores, aoConferir }: {
   coCaso: string;
@@ -28,14 +31,16 @@ export function PainelDoVinculo({ coCaso, pendente, anteriores, aoConferir }: {
     <section className="painel" aria-labelledby="titulo-vinculo">
       <h2 id="titulo-vinculo">Vínculo</h2>
       {pendente && (pendente.propostoPorMim
-        ? <PropostaMinha pendente={pendente} />
+        ? <PropostaMinha coCaso={coCaso} pendente={pendente} aoRetirar={aoConferir} />
         : <SegundaConferencia coCaso={coCaso} pendente={pendente} aoConferir={aoConferir} />)}
       {anteriores.length > 0 && <Anteriores anteriores={anteriores} />}
     </section>
   );
 }
 
-function PropostaMinha({ pendente: p }: { pendente: VinculoPendente }) {
+function PropostaMinha({ coCaso, pendente: p, aoRetirar }: {
+  coCaso: string; pendente: VinculoPendente; aoRetirar: (stCaso: string) => void;
+}) {
   return (
     <>
       <div className="aviso-ok" role="status">
@@ -49,9 +54,73 @@ function PropostaMinha({ pendente: p }: { pendente: VinculoPendente }) {
         <div className="candidato-linha"><CabecalhoDoCandidato candidato={p.candidato} /></div>
         <div className="candidato-corpo"><LadoALado candidato={p.candidato} /></div>
       </div>
+      <RetirarProposta coCaso={coCaso} aoRetirar={aoRetirar} />
     </>
   );
 }
+
+function RetirarProposta({ coCaso, aoRetirar }: { coCaso: string; aoRetirar: (stCaso: string) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [texto, setTexto] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const tamanho = texto.trim().length;
+  const pronto = tamanho >= JUSTIFICATIVA_MINIMA && tamanho <= JUSTIFICATIVA_MAXIMA;
+
+  if (!aberto) {
+    return (
+      <button type="button" className="botao-secundario" onClick={() => setAberto(true)}>
+        Retirar proposta
+      </button>
+    );
+  }
+
+  async function enviar(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    if (!pronto) return;
+    setErro(null);
+    setOcupado(true);
+    try {
+      const r = await retirarVinculo(coCaso, texto);
+      aoRetirar(r.stCaso);
+    } catch (falha) {
+      let mensagem = 'Não foi possível retirar a proposta. Tente de novo.';
+      if (falha instanceof ErroApi && falha.status === 404) mensagem = 'Esta proposta já foi conferida por outra pessoa.';
+      else if (falha instanceof ErroApi) mensagem = falha.message;
+      setErro(mensagem);
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="decisao" onSubmit={(e) => void enviar(e)} aria-label="Retirar proposta">
+      <div className="campo">
+        <label htmlFor="justificativa-retirada"><span>Por que retirar</span></label>
+        <textarea
+          id="justificativa-retirada" rows={2} maxLength={JUSTIFICATIVA_MAXIMA} value={texto}
+          onChange={(e) => setTexto(e.target.value)} aria-describedby="ajuda-retirada"
+        />
+        <small id="ajuda-retirada">
+          O caso volta para a fila e pode receber outra proposta. A justificativa fica registrada com o seu nome.
+          Mínimo de {JUSTIFICATIVA_MINIMA} caracteres ({tamanho}/{JUSTIFICATIVA_MAXIMA}).
+        </small>
+      </div>
+      {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
+      <div className="formulario-acoes">
+        <button type="submit" className="botao" disabled={!pronto || ocupado}>{ocupado ? 'Retirando…' : 'Confirmar retirada'}</button>
+        <button type="button" className="botao-secundario" onClick={() => { setAberto(false); setErro(null); }} disabled={ocupado}>
+          Manter a proposta
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const ROTULOS_DA_SITUACAO: Record<VinculoDecidido['situacao'], { texto: string; classe: string }> = {
+  CONFIRMADO: { texto: 'confirmado', classe: 'resultado resultado-compativel' },
+  RECUSADO: { texto: 'recusado', classe: 'resultado resultado-incompativel' },
+  RETIRADO: { texto: 'retirado por quem propôs', classe: 'resultado resultado-sem_dado' },
+};
 
 const DECISOES: { valor: DecisaoDaConferencia; rotulo: string; ajuda: string }[] = [
   { valor: 'CONFIRMAR', rotulo: 'Confirmar o vínculo', ajuda: 'O caso fica resolvido e a pessoa sai da lista de procurados.' },
@@ -144,18 +213,16 @@ function SegundaConferencia({ coCaso, pendente: p, aoConferir }: {
 function Anteriores({ anteriores }: { anteriores: VinculoDecidido[] }) {
   return (
     <>
-      <h3 className="vinculo-anteriores">Propostas já conferidas</h3>
+      <h3 className="vinculo-anteriores">Propostas anteriores</h3>
       <ul className="vinculos">
         {anteriores.map((v) => (
           <li key={`${v.codigoDesaparecido}-${v.propostoEm}`}>
             <strong>
               {v.nomeDesaparecido} <span className="mono">{v.codigoDesaparecido}</span>:{' '}
-              <span className={v.situacao === 'CONFIRMADO' ? 'resultado resultado-compativel' : 'resultado resultado-incompativel'}>
-                {v.situacao === 'CONFIRMADO' ? 'confirmado' : 'recusado'}
-              </span>
+              <span className={ROTULOS_DA_SITUACAO[v.situacao].classe}>{ROTULOS_DA_SITUACAO[v.situacao].texto}</span>
             </strong>
             <p><span>Proposta</span> {v.propostoPor}, <span className="mono">{formatarCarimbo(v.propostoEm)}</span>: {v.justificativaProposta}</p>
-            <p><span>Conferência</span> {v.conferidoPor}, <span className="mono">{formatarCarimbo(v.conferidoEm)}</span>: {v.justificativaConferencia}</p>
+            <p><span>{v.situacao === 'RETIRADO' ? 'Retirada' : 'Conferência'}</span> {v.conferidoPor}, <span className="mono">{formatarCarimbo(v.conferidoEm)}</span>: {v.justificativaConferencia}</p>
           </li>
         ))}
       </ul>

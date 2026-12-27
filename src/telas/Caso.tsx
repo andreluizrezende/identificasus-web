@@ -126,7 +126,7 @@ function Detalhe({ caso, aoDecidir, aoRecarregar }: {
       setResolvidoPorVinculo(true);
       aoDecidir(stCaso);
     } else {
-      // Recusado: o caso volta para a fila, com candidatos e decisão de novo.
+      // Recusado ou retirado: o caso volta para a fila, com candidatos e decisão de novo.
       aoRecarregar();
     }
   }

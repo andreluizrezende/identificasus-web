@@ -22,7 +22,8 @@ export type VinculoPendente = z.infer<typeof esquemaVinculoPendente>;
 export const esquemaVinculoDecidido = z.object({
   codigoDesaparecido: z.string(),
   nomeDesaparecido: z.string(),
-  situacao: z.enum(['CONFIRMADO', 'RECUSADO']),
+  // RETIRADO: quem propôs desistiu; "conferido" é ela, com a justificativa da retirada.
+  situacao: z.enum(['CONFIRMADO', 'RECUSADO', 'RETIRADO']),
   propostoPor: z.string(),
   propostoEm: z.string(),
   justificativaProposta: z.string(),
@@ -65,5 +66,13 @@ export function conferirVinculo(coCaso: string, decisao: DecisaoDaConferencia, j
   return requisitar(`${caminho(coCaso)}/conferencia`, esquemaEstado, {
     method: 'POST',
     body: JSON.stringify({ decisao, justificativa: justificativa.trim() }),
+  });
+}
+
+/** Só quem propôs, antes da conferência: o caso volta para a fila. */
+export function retirarVinculo(coCaso: string, justificativa: string): Promise<EstadoDoCaso> {
+  return requisitar(`${caminho(coCaso)}/retirada`, esquemaEstado, {
+    method: 'POST',
+    body: JSON.stringify({ justificativa: justificativa.trim() }),
   });
 }

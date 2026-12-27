@@ -8,8 +8,15 @@ import { PainelDoVinculo } from './Vinculo';
 // Dublê comum, e não vi.fn com promessa rejeitada (ver Caso.test.tsx).
 const chamadas = vi.fn<(coCaso: string, decisao: string, justificativa: string) => void>();
 let resposta: Servico.EstadoDoCaso | Error = { coCaso: 'NN-2026-ABCDEFGH', stCaso: 'RESOLVIDO' };
+const retiradas = vi.fn<(coCaso: string, justificativa: string) => void>();
+let respostaDaRetirada: Servico.EstadoDoCaso | Error = { coCaso: 'NN-2026-ABCDEFGH', stCaso: 'ANALISE' };
 vi.mock('@/servicos/vinculo', async (original) => ({
   ...(await original<typeof Servico>()),
+  retirarVinculo: async (coCaso: string, justificativa: string) => {
+    retiradas(coCaso, justificativa);
+    if (respostaDaRetirada instanceof Error) throw respostaDaRetirada;
+    return respostaDaRetirada;
+  },
   conferirVinculo: async (coCaso: string, decisao: string, justificativa: string) => {
     chamadas(coCaso, decisao, justificativa);
     if (resposta instanceof Error) throw resposta;
@@ -56,6 +63,8 @@ describe('painel do vínculo', () => {
     chamadas.mockReset();
     aoConferir.mockReset();
     resposta = { coCaso: 'NN-2026-ABCDEFGH', stCaso: 'RESOLVIDO' };
+    retiradas.mockReset();
+    respostaDaRetirada = { coCaso: 'NN-2026-ABCDEFGH', stCaso: 'ANALISE' };
   });
 
   it('sem proposta nem histórico: não aparece', () => {
@@ -115,6 +124,46 @@ describe('painel do vínculo', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Falta a segunda conferência');
     expect(screen.getByText(/Tatuagem de borboleta igual/)).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Segunda conferência' })).not.toBeInTheDocument();
+  });
+
+  it('(!) quem propôs retira, com justificativa, e o caso volta para a fila', async () => {
+    const usuario = userEvent.setup();
+    abrir({ ...PENDENTE, propostoPorMim: true, justificativa: 'Tatuagem bate.' });
+    await usuario.click(screen.getByRole('button', { name: 'Retirar proposta' }));
+    const form = screen.getByRole('form', { name: 'Retirar proposta' });
+    const botao = within(form).getByRole('button', { name: 'Confirmar retirada' });
+    expect(botao).toBeDisabled();
+    await usuario.type(within(form).getByLabelText('Por que retirar'), 'Escolhi o cadastro errado.');
+    await usuario.click(botao);
+    expect(retiradas).toHaveBeenCalledWith('NN-2026-ABCDEFGH', 'Escolhi o cadastro errado.');
+    expect(aoConferir).toHaveBeenCalledWith('ANALISE');
+  });
+
+  it('retirada que chegou tarde (já conferida): avisa, e "Manter a proposta" fecha o formulário', async () => {
+    respostaDaRetirada = new ErroApi(404, 'x');
+    const usuario = userEvent.setup();
+    abrir({ ...PENDENTE, propostoPorMim: true, justificativa: 'Tatuagem bate.' });
+    await usuario.click(screen.getByRole('button', { name: 'Retirar proposta' }));
+    const form = screen.getByRole('form', { name: 'Retirar proposta' });
+    await usuario.type(within(form).getByLabelText('Por que retirar'), 'Escolhi o cadastro errado.');
+    await usuario.click(within(form).getByRole('button', { name: 'Confirmar retirada' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('já foi conferida por outra pessoa');
+    expect(aoConferir).not.toHaveBeenCalled();
+    await usuario.click(within(form).getByRole('button', { name: 'Manter a proposta' }));
+    expect(screen.queryByRole('form', { name: 'Retirar proposta' })).not.toBeInTheDocument();
+  });
+
+  it('quem não propôs não tem como retirar', () => {
+    abrir(PENDENTE);
+    expect(screen.queryByRole('button', { name: 'Retirar proposta' })).not.toBeInTheDocument();
+  });
+
+  it('proposta retirada aparece entre as anteriores, com a justificativa da retirada', () => {
+    abrir(null, [{ ...RECUSADO, situacao: 'RETIRADO', conferidoPor: 'Ana', justificativaConferencia: 'Escolhi o cadastro errado.' }]);
+    const item = screen.getByRole('listitem');
+    expect(item).toHaveTextContent('retirado por quem propôs');
+    expect(item).toHaveTextContent('Retirada Ana');
+    expect(item).toHaveTextContent('Escolhi o cadastro errado.');
   });
 
   it('propostas já conferidas mostram as duas justificativas e quem fez cada uma', () => {
