@@ -247,6 +247,9 @@ describe('tela do caso: decisão', () => {
     expect(await screen.findByText('Caso decidido: Em perícia.')).toBeInTheDocument();
     // O selo do topo acompanha a decisao.
     expect(screen.getByText('Em perícia', { selector: '.etiqueta' })).toBeInTheDocument();
+    // US-33: a perícia segue na área própria, com a guia e o envio.
+    expect(screen.getByRole('link', { name: 'Abrir o encaminhamento à perícia' }))
+      .toHaveAttribute('href', '/pericias/NN-2026-ABCDEFGH');
     await usuario.click(screen.getByRole('link', { name: 'Voltar à fila' }));
     expect(screen.getByText('tela da fila')).toBeInTheDocument();
   });

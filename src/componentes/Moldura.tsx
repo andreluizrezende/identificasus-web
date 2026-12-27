@@ -39,6 +39,7 @@ export function Moldura({ children }: { children: ReactNode }) {
           <nav className="barra-abas" aria-label="Regulação">
             <NavLink to="/fila">Fila</NavLink>
             <NavLink to="/desaparecidos">Desaparecidos</NavLink>
+            <NavLink to="/pericias">Perícia</NavLink>
           </nav>
         )}
         {sessao && (

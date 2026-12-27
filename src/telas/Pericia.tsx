@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Moldura } from '@/componentes/Moldura';
+import { formatarCarimbo, formatarData, formatarOcorrencia } from '@/dominio/datas';
+import { nomeDoEstado } from '@/dominio/prazo';
+import { buscarDesaparecidos } from '@/servicos/desaparecidos';
+import type { Desaparecido } from '@/servicos/desaparecidos';
+import { ErroApi, buscarPericia, registrarEnvio, registrarLaudo } from '@/servicos/pericia';
+import type { CasoEmPericia, DadosDoLaudo } from '@/servicos/pericia';
+import { esquecerSessao, obterSessao } from '@/servicos/sessao';
+
+type Carga =
+  | { tipo: 'carregando' }
+  | { tipo: 'pronto'; dados: CasoEmPericia }
+  | { tipo: 'nao-encontrado' }
+  | { tipo: 'erro'; mensagem: string };
+
+/**
+ * Caso encaminhado à perícia (US-33): a guia de encaminhamento, o registro do
+ * envio e o do laudo.
+ *
+ * (!) A GUIA É ESTA TELA IMPRESSA. "Imprimir guia" chama a impressão do
+ *     navegador, e o CSS de impressão deixa só a guia (classe `guia`). Abrir
+ *     esta tela fica na trilha, como abrir o caso.
+ *
+ * (!) O LAUDO É DO PERITO. A central registra o que o laudo diz; não há
+ *     dupla conferência aqui, porque a identificação foi feita fora dela.
+ */
+export function Pericia() {
+  const navegar = useNavigate();
+  const { coCaso = '' } = useParams();
+  const [carga, setCarga] = useState<Carga>({ tipo: 'carregando' });
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      setCarga({ tipo: 'pronto', dados: await buscarPericia(coCaso) });
+    } catch (erro) {
+      if (erro instanceof ErroApi && erro.status === 401) {
+        esquecerSessao();
+        navegar('/entrar', { replace: true, state: { de: `/pericias/${encodeURIComponent(coCaso)}` } });
+        return;
+      }
+      if (erro instanceof ErroApi && erro.status === 404) {
+        setCarga({ tipo: 'nao-encontrado' });
+        return;
+      }
+      setCarga({ tipo: 'erro', mensagem: erro instanceof ErroApi ? erro.message : 'Não foi possível abrir o caso.' });
+    }
+  }, [coCaso, navegar]);
+
+  useEffect(() => { void carregar(); }, [carregar]);
+
+  return (
+    <Moldura>
+      <Link to="/pericias" className="voltar nao-imprimir">← Em perícia</Link>
+      {carga.tipo === 'carregando' && <div className="vazio" role="status">Abrindo o caso…</div>}
+      {carga.tipo === 'nao-encontrado' && (
+        <div className="vazio">
+          O caso <span className="mono">{coCaso}</span> não está entre os encaminhados à perícia.
+        </div>
+      )}
+      {carga.tipo === 'erro' && <div className="aviso" role="alert"><strong>{carga.mensagem}</strong></div>}
+      {carga.tipo === 'pronto' && (
+        <>
+          <div className="titulo nao-imprimir">
+            <h1 className="mono">{carga.dados.caso.coCaso}</h1>
+            <span className="etiqueta">{nomeDoEstado(carga.dados.caso.stCaso)}</span>
+            <button type="button" className="botao-secundario titulo-acao" onClick={() => window.print()}>
+              Imprimir guia
+            </button>
+          </div>
+          {aviso && <div className="aviso-ok nao-imprimir" role="status"><strong>{aviso}</strong></div>}
+
+          <Andamento
+            dados={carga.dados}
+            aoEnviar={async () => { setAviso('Envio registrado. O caso agora aguarda o laudo.'); await carregar(); }}
+            aoRegistrarLaudo={async (stCaso) => {
+              setAviso(stCaso === 'RESOLVIDO'
+                ? 'Laudo registrado: caso resolvido.'
+                : 'Laudo registrado: caso encerrado sem identificação.');
+              await carregar();
+            }}
+          />
+          <Guia dados={carga.dados} />
+        </>
+      )}
+    </Moldura>
+  );
+}
+
+function Andamento({ dados, aoEnviar, aoRegistrarLaudo }: {
+  dados: CasoEmPericia; aoEnviar: () => Promise<void>; aoRegistrarLaudo: (stCaso: string) => Promise<void>;
+}) {
+  const { caso, pericia } = dados;
+  return (
+    <section className="painel nao-imprimir" aria-labelledby="titulo-andamento">
+      <h2 id="titulo-andamento">Andamento</h2>
+      {!pericia && <FormularioEnvio coCaso={caso.coCaso} dtOcorrencia={caso.dtOcorrencia} aoEnviar={aoEnviar} />}
+      {pericia && (
+        <dl className="ficha">
+          <div><dt>Unidade</dt><dd>{pericia.unidade}</dd></div>
+          <div><dt>Protocolo</dt><dd className="mono">{pericia.protocolo}</dd></div>
+          <div><dt>Enviado em</dt><dd>{formatarData(pericia.dataEnvio)}</dd></div>
+          <div><dt>Registrado por</dt><dd>{pericia.enviadoPor}</dd></div>
+        </dl>
+      )}
+      {pericia && !pericia.laudo && caso.stCaso === 'PERICIA' && (
+        <FormularioLaudo coCaso={caso.coCaso} dataEnvio={pericia.dataEnvio} aoRegistrar={aoRegistrarLaudo} />
+      )}
+      {pericia?.laudo && (
+        <div className={pericia.laudo.resultado === 'IDENTIFICADO' ? 'aviso-ok laudo' : 'aviso laudo'}>
+          <strong>
+            Laudo <span className="mono">{pericia.laudo.numero}</span> de {formatarData(pericia.laudo.data)}:{' '}
+            {pericia.laudo.resultado === 'IDENTIFICADO'
+              ? `identificado: ${pericia.laudo.nomeIdentificado ?? ''}`
+              : 'sem identificação'}
+          </strong>
+          {pericia.laudo.codigoDesaparecido && <>Cadastro de desaparecido <span className="mono">{pericia.laudo.codigoDesaparecido}</span>, agora localizado. </>}
+          {pericia.laudo.observacao && <>{pericia.laudo.observacao} </>}
+          Registrado por {pericia.laudo.registradoPor}.
+        </div>
+      )}
+    </section>
+  );
+}
+
+const hoje = () => new Date().toISOString().slice(0, 10);
+
+function FormularioEnvio({ coCaso, dtOcorrencia, aoEnviar }: {
+  coCaso: string; dtOcorrencia: string; aoEnviar: () => Promise<void>;
+}) {
+  const [unidade, setUnidade] = useState('');
+  const [protocolo, setProtocolo] = useState('');
+  const [dataEnvio, setDataEnvio] = useState(hoje());
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function enviar(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    setErro(null);
+    setOcupado(true);
+    try {
+      await registrarEnvio(coCaso, { unidade: unidade.trim(), protocolo: protocolo.trim(), dataEnvio });
+      await aoEnviar();
+    } catch (falha) {
+      setErro(falha instanceof ErroApi ? falha.message : 'Não foi possível registrar o envio.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="formulario" onSubmit={(e) => void enviar(e)} aria-label="Registrar envio">
+      <p className="painel-vazio">Ainda não enviado. Imprima a guia, envie com o caso e registre aqui o protocolo.</p>
+      <div className="formulario-grade">
+        <label className="campo"><span>Unidade pericial</span>
+          <input required minLength={3} maxLength={120} value={unidade} onChange={(e) => setUnidade(e.target.value)} placeholder="ex.: IML" />
+        </label>
+        <label className="campo"><span>Protocolo</span>
+          <input required maxLength={40} className="mono" value={protocolo} onChange={(e) => setProtocolo(e.target.value)} />
+        </label>
+        <label className="campo"><span>Data do envio</span>
+          <input required type="date" min={dtOcorrencia.slice(0, 10)} max={hoje()} value={dataEnvio} onChange={(e) => setDataEnvio(e.target.value)} />
+        </label>
+      </div>
+      {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
+      <div className="formulario-acoes">
+        <button type="submit" className="botao" disabled={ocupado}>{ocupado ? 'Registrando…' : 'Registrar envio'}</button>
+      </div>
+    </form>
+  );
+}
+
+function FormularioLaudo({ coCaso, dataEnvio, aoRegistrar }: {
+  coCaso: string; dataEnvio: string; aoRegistrar: (stCaso: string) => Promise<void>;
+}) {
+  const [resultado, setResultado] = useState<DadosDoLaudo['resultado'] | null>(null);
+  const [numero, setNumero] = useState('');
+  const [data, setData] = useState(hoje());
+  const [codigo, setCodigo] = useState('');
+  const [nome, setNome] = useState('');
+  const [observacao, setObservacao] = useState('');
+  const [procurados, setProcurados] = useState<Desaparecido[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  // A lista de procurados só é pedida quando o laudo identifica alguém.
+  useEffect(() => {
+    if (resultado !== 'IDENTIFICADO' || procurados !== null) return;
+    buscarDesaparecidos().then(
+      (lista) => setProcurados(lista.filter((d) => d.situacao === 'PROCURADO')),
+      () => setProcurados([]),
+    );
+  }, [resultado, procurados]);
+
+  const identificado = resultado === 'IDENTIFICADO';
+  const pronto = resultado !== null && numero.trim() !== '' && data !== ''
+    && (!identificado || codigo !== '' || nome.trim().length >= 3);
+
+  async function enviar(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    if (!pronto || resultado === null) return;
+    setErro(null);
+    setOcupado(true);
+    try {
+      const r = await registrarLaudo(coCaso, {
+        resultado,
+        numeroLaudo: numero.trim(),
+        dataLaudo: data,
+        codigoDesaparecido: identificado && codigo ? codigo : null,
+        nomeIdentificado: identificado && !codigo ? nome.trim() : null,
+        observacao: observacao.trim() || null,
+      });
+      await aoRegistrar(r.stCaso);
+    } catch (falha) {
+      setErro(falha instanceof ErroApi ? falha.message : 'Não foi possível registrar o laudo.');
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="decisao" onSubmit={(e) => void enviar(e)} aria-label="Registrar laudo">
+      <fieldset>
+        <legend>Resultado do laudo</legend>
+        <label className="decisao-opcao">
+          <input type="radio" name="resultado" checked={resultado === 'IDENTIFICADO'} onChange={() => setResultado('IDENTIFICADO')} />
+          <span><strong>Identificado</strong><small>O caso fica resolvido.</small></span>
+        </label>
+        <label className="decisao-opcao">
+          <input type="radio" name="resultado" checked={resultado === 'NAO_IDENTIFICADO'} onChange={() => setResultado('NAO_IDENTIFICADO')} />
+          <span><strong>Sem identificação</strong><small>O caso é encerrado como não resolvido.</small></span>
+        </label>
+      </fieldset>
+      <div className="formulario-grade">
+        <label className="campo"><span>Número do laudo</span>
+          <input required maxLength={40} className="mono" value={numero} onChange={(e) => setNumero(e.target.value)} />
+        </label>
+        <label className="campo"><span>Data do laudo</span>
+          <input required type="date" min={dataEnvio.slice(0, 10)} max={hoje()} value={data} onChange={(e) => setData(e.target.value)} />
+        </label>
+      </div>
+      {identificado && (
+        <div className="formulario-grade">
+          <label className="campo"><span>Pessoa no cadastro de desaparecidos</span>
+            <select value={codigo} onChange={(e) => setCodigo(e.target.value)} disabled={procurados === null}>
+              <option value="">{procurados === null ? 'Carregando…' : 'Não está no cadastro'}</option>
+              {(procurados ?? []).map((d) => (
+                <option key={d.codigo} value={d.codigo}>{d.nome} ({d.codigo})</option>
+              ))}
+            </select>
+          </label>
+          {!codigo && (
+            <label className="campo"><span>Nome informado no laudo</span>
+              <input minLength={3} maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} />
+            </label>
+          )}
+        </div>
+      )}
+      <div className="campo">
+        <label htmlFor="observacao-laudo"><span>Observação (opcional)</span></label>
+        <textarea id="observacao-laudo" rows={2} maxLength={300} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+      </div>
+      {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
+      <button type="submit" className="botao" disabled={!pronto || ocupado}>{ocupado ? 'Registrando…' : 'Registrar laudo'}</button>
+    </form>
+  );
+}
+
+/** O documento que vai com o caso. Também é o que aparece impresso, e só ele. */
+function Guia({ dados }: { dados: CasoEmPericia }) {
+  const { caso, encaminhamento, pericia } = dados;
+  const emissor = obterSessao()?.noUsuario ?? '';
+  return (
+    <article className="painel guia" aria-labelledby="titulo-guia">
+      <header className="guia-cabecalho">
+        <div>
+          <strong>SAMU 192 Salvador · Central de Regulação</strong>
+          <span>IdentificaSUS: pessoa não identificada</span>
+        </div>
+        <span className="mono">{caso.coCaso}</span>
+      </header>
+      <h2 id="titulo-guia">Guia de encaminhamento à perícia</h2>
+
+      <h3>Ocorrência</h3>
+      <dl className="ficha">
+        <div><dt>Base</dt><dd>{caso.noBase}</dd></div>
+        <div><dt>Data e hora</dt><dd className="mono">{formatarOcorrencia(caso.dtOcorrencia, caso.hrOcorrencia)}</dd></div>
+        <div><dt>Ocorrência SAMU</dt><dd className="mono">{caso.coOcorrenciaSamu ?? '—'}</dd></div>
+        <div><dt>Completude</dt><dd>{caso.qtCompletude}%</dd></div>
+        <div className="ficha-larga"><dt>Local</dt><dd>{caso.dsLocal ?? 'Não informado'}</dd></div>
+        <div className="ficha-larga"><dt>Destino</dt><dd>{caso.dsDestino ?? 'Não informado'}</dd></div>
+      </dl>
+
+      <h3>Encaminhamento</h3>
+      <dl className="ficha">
+        <div><dt>Decidido por</dt><dd>{encaminhamento?.por ?? '—'}</dd></div>
+        <div><dt>Em</dt><dd className="mono">{encaminhamento ? formatarCarimbo(encaminhamento.em) : '—'}</dd></div>
+        <div className="ficha-larga"><dt>Motivo</dt><dd>{encaminhamento?.motivo ?? '—'}</dd></div>
+        <div className="ficha-larga"><dt>Unidade</dt><dd>{pericia?.unidade ?? '________________________________'}</dd></div>
+        <div><dt>Protocolo</dt><dd className="mono">{pericia?.protocolo ?? '______________'}</dd></div>
+        <div><dt>Data do envio</dt><dd>{pericia ? formatarData(pericia.dataEnvio) : '____/____/______'}</dd></div>
+      </dl>
+
+      <h3>Atributos registrados em campo</h3>
+      {caso.atributos.length === 0 ? (
+        <p>A equipe não registrou atributos neste caso.</p>
+      ) : (
+        <table className="tabela">
+          <thead><tr><th>Grupo</th><th>Atributo</th><th>Valor</th><th>Procedência</th></tr></thead>
+          <tbody>
+            {caso.atributos.map((a) => (
+              <tr key={a.coAtributo}>
+                <td>{a.noGrupo}</td><td>{a.noAtributo}</td><td><strong>{a.valor ?? '—'}</strong></td><td>{a.dsProcedencia}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="guia-nota">
+        As fotografias do caso ficam no IdentificaSUS e são cedidas à perícia mediante solicitação à Central de
+        Regulação, com o código acima.
+      </p>
+
+      <footer className="guia-assinaturas">
+        <div><span>Emitida por</span>{emissor}</div>
+        <div><span>Recebida por (unidade pericial)</span>&nbsp;</div>
+      </footer>
+    </article>
+  );
+}

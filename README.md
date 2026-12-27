@@ -26,6 +26,8 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Candidatos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/candidatos` |
 | Vínculo e segunda conferência (no detalhe) | `/casos/:coCaso` | `GET/POST /api/regulacao/casos/:coCaso/vinculo`, `POST .../vinculo/conferencia` |
 | Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
+| Em perícia | `/pericias` | `GET /api/regulacao/pericias` |
+| Caso em perícia: guia, envio e laudo | `/pericias/:coCaso` | `GET /api/regulacao/pericias/:coCaso`, `POST .../envio`, `POST .../laudo` |
 | Primeiro acesso ou senha esquecida | `/recuperar-senha` | `POST /api/sessao/recuperacao` e `.../confirmacao` |
 | Administração: profissionais | `/admin/profissionais` | `GET/POST /api/admin/profissionais`, `PATCH .../:id` |
 | Administração: aparelhos e estações | `/admin/aparelhos` | `GET/POST /api/admin/aparelhos`, `POST .../:codigo/revogar` |
@@ -83,10 +85,20 @@ campo continua recusada no login.
 - **Decisão:** "Não resolvido" ou "Encaminhar à perícia", com motivo
   obrigatório (10 a 300 caracteres) que vai para o histórico com o autor. O
   caso sai da fila. Se outra estação decidiu antes, a tela avisa (409).
+- **Perícia (US-33):** a aba "Perícia" lista os casos encaminhados, primeiro
+  os que ainda não foram enviados. No caso, **"Imprimir guia"** imprime só a
+  guia de encaminhamento (ocorrência, decisão com motivo e autor, atributos de
+  campo, campos de assinatura); a tela inteira é a guia, e o CSS de impressão
+  esconde o resto. Depois a central registra o **envio** (unidade, protocolo,
+  data) e, quando o laudo volta, o **resultado**: identificado, ligando a
+  pessoa ao cadastro de desaparecidos (que sai como localizado) ou só com o
+  nome do laudo, e o caso fica "Resolvido"; sem identificação, "Não
+  resolvido". Não há integração com o IML: protocolo e laudo vêm dos
+  documentos.
 
-**Ainda não existe:** o envio à perícia em si (US-33): o console registra a
-decisão, e o encaminhamento ao IML continua fora do sistema. Também não há como
-retirar uma proposta de vínculo: quem propôs espera a segunda conferência.
+**Ainda não existe:** retirar uma proposta de vínculo (quem propôs espera a
+segunda conferência) e anexar o laudo digitalizado (só número, data e
+resultado ficam no sistema).
 
 ## Stack
 
@@ -148,7 +160,8 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 | `servicos/regulacao.test.ts` | URLs, código codificado, escore e candidatos descartados pelo esquema do detalhe |
 | `servicos/desaparecidos.test.ts` | URLs, PATCH com 204, escore fora de 0 a 100 e resultado desconhecido recusados |
 | `servicos/vinculo.test.ts` | URLs da proposta e da conferência, justificativa aparada, situação desconhecida recusada |
-| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, propostas conferidas), Desaparecidos (cadastro, correção, situação) e admin/: estados de carga, erro, 401, 404 e 409 |
+| `servicos/pericia.test.ts` | URLs da lista, do caso, do envio (204) e do laudo; resultado desconhecido recusado |
+| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, propostas conferidas), Desaparecidos (cadastro, correção, situação), Pericias e Pericia (guia, impressão, envio, laudo com e sem identificação, só procurados na lista) e admin/: estados de carga, erro, 401, 404 e 409 |
 | `componentes/componentes.test.tsx` | `Protegida` e `Moldura` (abas de cada área) |
 
 **Interface** (`e2e/`), com Playwright. O backend é simulado com `page.route`
@@ -160,6 +173,7 @@ de API nem de banco no ar.
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
 | `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, segunda conferência às cegas (confirmar e recusar) |
+| `pericia.spec.ts` | aba Perícia, guia com os dados do caso, envio com protocolo, laudo identificado (resolvido e pessoa localizada) e sem identificação |
 
 > **Dublê de serviço nos testes de tela é função comum, e não `vi.fn` que
 > devolve promessa rejeitada.** O Vitest 4 acompanha a promessa devolvida pelo
@@ -185,7 +199,7 @@ src/
 ├── dominio/       regras puras: prazo, datas, nomes de estado
 ├── servicos/      sessão, cliente HTTP, regulação, desaparecidos, vínculo e administração (Zod em toda resposta)
 ├── componentes/   Moldura (barra do console) e Protegida (exige sessão)
-├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Vinculo, Desaparecidos; admin/ Profissionais e Aparelhos
+├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Vinculo, Desaparecidos, Pericias, Pericia; admin/ Profissionais e Aparelhos
 └── estilos/       tokens (os mesmos do app de campo) e CSS global
 e2e/               testes de interface e o backend simulado
 ```

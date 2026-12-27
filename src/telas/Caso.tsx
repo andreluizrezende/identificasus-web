@@ -283,8 +283,14 @@ function Decidir({ coCaso, aoDecidir }: { coCaso: string; aoDecidir: (stCaso: st
         <div className="aviso-ok" role="status">
           <strong>Caso decidido: {nomeDoEstado(estado.stCaso)}.</strong>
           O motivo ficou no histórico, com o seu nome. O caso saiu da fila.
+          {estado.stCaso === 'PERICIA' && ' Imprima a guia e registre o envio na área de perícia.'}
         </div>
-        <Link to="/fila" className="botao-secundario">Voltar à fila</Link>
+        <div className="formulario-acoes">
+          {estado.stCaso === 'PERICIA' && (
+            <Link to={`/pericias/${encodeURIComponent(coCaso)}`} className="botao">Abrir o encaminhamento à perícia</Link>
+          )}
+          <Link to="/fila" className="botao-secundario">Voltar à fila</Link>
+        </div>
       </section>
     );
   }

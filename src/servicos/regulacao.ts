@@ -97,7 +97,7 @@ export function buscarFotos(coCaso: string): Promise<Foto[]> {
  */
 export const DECISOES = [
   { valor: 'NAO_RESOLVIDO', rotulo: 'Não resolvido', ajuda: 'Buscas esgotadas sem identificar a pessoa.' },
-  { valor: 'PERICIA', rotulo: 'Encaminhar à perícia', ajuda: 'O caso segue para identificação pericial, fora do sistema por enquanto.' },
+  { valor: 'PERICIA', rotulo: 'Encaminhar à perícia', ajuda: 'O caso segue para identificação pericial: guia, envio e laudo ficam na área de perícia.' },
 ] as const;
 export type CodigoDaDecisao = (typeof DECISOES)[number]['valor'];
 

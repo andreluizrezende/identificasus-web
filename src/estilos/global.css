@@ -322,3 +322,24 @@ button:disabled { cursor: default; opacity: .6; }
 .vinculos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .vinculos li { border: 1px solid var(--linha-2); border-radius: var(--raio); padding: 10px 14px; }
 .vinculos p { margin: 6px 0 0; }
+
+/* Perícia (US-33): a guia é a própria tela impressa. */
+a.botao { display: inline-block; text-decoration: none; }
+.laudo { text-align: left; margin-top: 14px; }
+.guia h2 { font-size: 18px; margin: 14px 0 10px; }
+.guia h3 { font-size: 13px; color: var(--ink-2); margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .02em; }
+.guia-cabecalho { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+.guia-cabecalho strong, .guia-cabecalho span { display: block; }
+.guia-cabecalho div span { color: var(--ink-2); font-size: 13px; }
+.guia-nota { color: var(--ink-2); font-size: 13px; margin-top: 12px; }
+.guia-assinaturas { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 40px; }
+.guia-assinaturas div { border-top: 1px solid var(--ink); padding-top: 6px; min-height: 40px; }
+.guia-assinaturas span { display: block; font-size: 12px; color: var(--ink-3); }
+
+@media print {
+  .barra, .nao-imprimir { display: none !important; }
+  body, .conteudo { background: #fff; padding: 0; margin: 0; }
+  .guia { border: none; box-shadow: none; padding: 0; }
+  .guia .tabela { font-size: 12px; }
+  .guia tr { break-inside: avoid; }
+}
