@@ -219,7 +219,7 @@ src/
 ├── servicos/      sessão, cliente HTTP, regulação, desaparecidos, vínculo e administração (Zod em toda resposta)
 ├── componentes/   Moldura (barra do console) e Protegida (exige sessão)
 ├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Vinculo, Desaparecidos, Pericias, Pericia, Rnds; admin/ Profissionais e Aparelhos
-└── estilos/       tokens (os mesmos do app de campo) e CSS global
+└── estilos/       tokens (iguais aos do app de campo: mude nos dois), fonte embutida e CSS global
 e2e/               testes de interface e o backend simulado
 ```
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { upload } from '@vercel/blob/client';
-import { requisitar } from './api';
+import { ErroApi, requisitar } from './api';
 import { garantirTokenValido, obterSessao } from './sessao';
 import { esquemaCaso } from './regulacao';
 
@@ -22,6 +22,10 @@ export const esquemaItemDaPericia = z.object({
 });
 export type ItemDaPericia = z.infer<typeof esquemaItemDaPericia>;
 
+export const esquemaArquivoDoLaudo = z.object({
+  tipo: z.string(), tamanho: z.number(), anexadoPor: z.string(), anexadoEm: z.string(),
+});
+
 export const esquemaLaudo = z.object({
   resultado: z.enum(['IDENTIFICADO', 'NAO_IDENTIFICADO']),
   numero: z.string(),
@@ -31,7 +35,8 @@ export const esquemaLaudo = z.object({
   observacao: z.string().nullable(),
   registradoPor: z.string(),
   /** Laudo digitalizado anexado; null enquanto não houver. */
-  arquivo: z.object({ tipo: z.string(), tamanho: z.number(), anexadoPor: z.string(), anexadoEm: z.string() }).nullable(),
+  /** `default(null)`: um backend anterior ao db/19 não manda o campo, e a tela tem de abrir igual. */
+  arquivo: esquemaArquivoDoLaudo.nullable().default(null),
 });
 export type LaudoRegistrado = z.infer<typeof esquemaLaudo>;
 
@@ -93,7 +98,6 @@ export const TAMANHO_MAXIMO_DO_LAUDO = 20 * 1024 * 1024;
 /** Envio de até 20 MB numa rede lenta; passado isso, aborta e a pessoa tenta de novo. */
 export const LIMITE_DO_ENVIO_MS = 5 * 60_000;
 
-export const esquemaArquivoDoLaudo = esquemaLaudo.shape.arquivo.unwrap();
 export type ArquivoDoLaudo = z.infer<typeof esquemaArquivoDoLaudo>;
 
 /** Recusa local, com o motivo; null se o arquivo serve. */
@@ -112,6 +116,15 @@ export function problemaNoArquivo(arquivo: File): string | null {
 export async function anexarLaudo(coCaso: string, arquivo: File, enviar: typeof upload = upload): Promise<ArquivoDoLaudo> {
   const ext = TIPOS_DE_LAUDO[arquivo.type];
   if (!ext) throw new Error('tipo de arquivo não permitido');
+  // (!) O SDK do Blob pede o token com fetch próprio e troca qualquer recusa
+  //     por um erro genérico: 409, 401 e 403 viravam "confira a conexão".
+  //     Relida pela API, a perícia diz o motivo antes (sessão vencida leva à
+  //     entrada, finalidade errada traz a mensagem do servidor).
+  const atual = await buscarPericia(coCaso);
+  if (!atual.pericia?.laudo) throw new ErroApi(409, 'Registre o laudo antes de anexar o arquivo.');
+  if (atual.pericia.laudo.arquivo) {
+    throw new ErroApi(409, 'O laudo digitalizado deste caso já foi anexado. Recarregue a página para vê-lo.');
+  }
   // O SDK não renova o token no meio do envio: renova antes.
   await garantirTokenValido();
   const token = obterSessao()?.token;

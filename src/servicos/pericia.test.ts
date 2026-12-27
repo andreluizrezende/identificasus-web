@@ -57,6 +57,38 @@ describe('serviço da perícia', () => {
 
 describe('laudo digitalizado', () => {
   const pdf = (bytes = 10, tipo = 'application/pdf') => new File([new Uint8Array(bytes)], 'l.pdf', { type: tipo });
+  const laudo = {
+    resultado: 'IDENTIFICADO', numero: 'L-1', data: '2026-10-10', codigoDesaparecido: null,
+    nomeIdentificado: 'Maria', observacao: null, registradoPor: 'B',
+  };
+  const periciaCom = (l: Record<string, unknown> | null) => json({
+    caso: CASO, encaminhamento: null,
+    pericia: { unidade: 'IML', protocolo: 'P', dataEnvio: '2026-10-02', enviadoPor: 'Ana', laudo: l },
+  });
+
+  it('backend anterior ao db/19, sem o campo arquivo: a perícia abre igual', () => {
+    const lido = esquemaCasoEmPericia.parse({
+      caso: CASO, encaminhamento: null,
+      pericia: { unidade: 'IML', protocolo: 'P', dataEnvio: '2026-10-02', enviadoPor: 'Ana', laudo },
+    });
+    expect(lido.pericia?.laudo?.arquivo).toBeNull();
+  });
+
+  it('(!) laudo já anexado por outra estação: diz o motivo e nem pede o token', async () => {
+    const enviar = vi.fn();
+    fetchFalso.mockResolvedValueOnce(periciaCom({ ...laudo, arquivo: { tipo: 'application/pdf', tamanho: 9, anexadoPor: 'Ana', anexadoEm: 'x' } }));
+    await expect(anexarLaudo('NN-1', pdf(), enviar)).rejects.toMatchObject({
+      name: 'ErroApi', status: 409, message: expect.stringContaining('já foi anexado'),
+    });
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it('recusa da API na conferência (ex.: finalidade) chega com a mensagem do servidor', async () => {
+    const enviar = vi.fn();
+    fetchFalso.mockResolvedValueOnce(new Response(JSON.stringify({ mensagem: 'Sem permissão.' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+    await expect(anexarLaudo('NN-1', pdf(), enviar)).rejects.toMatchObject({ name: 'ErroApi', status: 403 });
+    expect(enviar).not.toHaveBeenCalled();
+  });
 
   it('confere tipo e tamanho antes de enviar', () => {
     expect(problemaNoArquivo(pdf())).toBeNull();
@@ -68,20 +100,23 @@ describe('laudo digitalizado', () => {
 
   it('(!) envia ao Blob privado em laudos/<caso>/<uuid>.pdf pela rota de token, e depois pede o anexo', async () => {
     const enviar = vi.fn().mockResolvedValue({});
+    fetchFalso.mockResolvedValueOnce(periciaCom({ ...laudo, arquivo: null }));
     fetchFalso.mockResolvedValueOnce(json({ tipo: 'application/pdf', tamanho: 10, anexadoPor: 'Ana', anexadoEm: 'x' }));
     const r = await anexarLaudo('NN-1', pdf(), enviar);
     const [caminho, , opcoes] = enviar.mock.calls[0] as [string, File, Record<string, unknown>];
     expect(caminho).toMatch(/^laudos\/NN-1\/[0-9a-f-]{36}\.pdf$/);
     expect(opcoes).toMatchObject({ access: 'private', contentType: 'application/pdf', handleUploadUrl: '/api/regulacao/laudos/upload' });
-    expect(fetchFalso.mock.calls[0]?.[0]).toBe('/api/regulacao/pericias/NN-1/laudo/arquivo');
-    expect(JSON.parse(String((fetchFalso.mock.calls[0]?.[1] as RequestInit).body))).toEqual({ caminho });
+    expect(fetchFalso.mock.calls[0]?.[0]).toBe('/api/regulacao/pericias/NN-1');
+    expect(fetchFalso.mock.calls[1]?.[0]).toBe('/api/regulacao/pericias/NN-1/laudo/arquivo');
+    expect(JSON.parse(String((fetchFalso.mock.calls[1]?.[1] as RequestInit).body))).toEqual({ caminho });
     expect(r.anexadoPor).toBe('Ana');
   });
 
   it('falha no envio ao Blob não pede o anexo', async () => {
     const enviar = vi.fn().mockRejectedValue(new Error('rede'));
+    fetchFalso.mockResolvedValueOnce(periciaCom({ ...laudo, arquivo: null }));
     await expect(anexarLaudo('NN-1', pdf(), enviar)).rejects.toThrow('rede');
-    expect(fetchFalso).not.toHaveBeenCalled();
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
   });
 
   it('abre pela URL assinada', async () => {
