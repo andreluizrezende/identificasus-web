@@ -102,6 +102,15 @@ export const CANDIDATOS = {
   ],
 };
 
+/** Proposta aberta por outra pessoa, como vinculo.service.ts a manda para quem confere: sem justificativa. */
+export const PROPOSTA_DE_OUTRA_PESSOA = {
+  propostoPor: 'Ana da Regulação',
+  propostoEm: '2026-10-02 13:00:00.000000',
+  propostoPorMim: false,
+  justificativa: null,
+  candidato: CANDIDATOS.candidatos[0],
+};
+
 /** Responde 401 se a requisição não trouxer o token da sessão simulada. */
 function exigeToken(r: Route): boolean {
   if (r.request().headers().authorization === `Bearer ${SESSAO.token}`) return true;
@@ -114,8 +123,34 @@ function exigeToken(r: Route): boolean {
  * cadastro de desaparecidos. O cadastro guarda o que a tela manda, para a
  * lista seguinte mostrar, como o servidor faria.
  */
-export async function simularBackend(page: Page): Promise<void> {
+export async function simularBackend(
+  page: Page, opcoes: { vinculoPendente?: typeof PROPOSTA_DE_OUTRA_PESSOA } = {},
+): Promise<void> {
   const desaparecidos = [DESAPARECIDA];
+  // Vínculo do CASO: propor abre (como "minha" proposta); conferir fecha.
+  let pendente: Record<string, unknown> | null = opcoes.vinculoPendente ?? null;
+  let stCaso = pendente ? 'ADJUDICACAO' : CASO.stCaso;
+  await page.route('**/api/regulacao/casos/*/vinculo', async (r) => {
+    if (!exigeToken(r)) return;
+    if (r.request().method() === 'POST') {
+      const corpo = r.request().postDataJSON() as { codigoDesaparecido: string; justificativa: string };
+      const candidato = CANDIDATOS.candidatos.find((c) => c.codigo === corpo.codigoDesaparecido);
+      pendente = {
+        propostoPor: SESSAO.usuario.no_usuario, propostoEm: '2026-10-02 14:00:00.000000',
+        propostoPorMim: true, justificativa: corpo.justificativa, candidato,
+      };
+      stCaso = 'ADJUDICACAO';
+      return r.fulfill({ status: 201, json: { coCaso: CASO.coCaso, stCaso } });
+    }
+    return r.fulfill({ json: { pendente, anteriores: [] } });
+  });
+  await page.route('**/api/regulacao/casos/*/vinculo/conferencia', async (r) => {
+    if (!exigeToken(r)) return;
+    const { decisao } = r.request().postDataJSON() as { decisao: string };
+    pendente = null;
+    stCaso = decisao === 'CONFIRMAR' ? 'RESOLVIDO' : 'ANALISE';
+    return r.fulfill({ json: { coCaso: CASO.coCaso, stCaso } });
+  });
   await page.route('**/api/regulacao/desaparecidos', async (r) => {
     if (!exigeToken(r)) return;
     if (r.request().method() === 'POST') {
@@ -146,7 +181,7 @@ export async function simularBackend(page: Page): Promise<void> {
     if (!exigeToken(r)) return;
     const pedido = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop() ?? '');
     return pedido === CASO.coCaso
-      ? r.fulfill({ json: CASO })
+      ? r.fulfill({ json: { ...CASO, stCaso } })
       : r.fulfill({ status: 404, json: { mensagem: 'Caso não encontrado na fila da regulação.' } });
   });
 }

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Desaparecidos from '@/servicos/desaparecidos';
 import type * as Regulacao from '@/servicos/regulacao';
+import type * as Vinculo from '@/servicos/vinculo';
 import type { Caso as DadosDoCaso } from '@/servicos/regulacao';
 import { Caso } from './Caso';
 
@@ -43,6 +44,13 @@ vi.mock('@/servicos/desaparecidos', async (original) => ({
     chamadasDeCandidatos(coCaso);
     return { coCaso, avaliados: 0, comparavel: true, candidatos: [] };
   },
+}));
+
+// Vínculo do caso: por padrão, nenhum. Os testes da conferência estão em Vinculo.test.tsx.
+let respostaDeVinculo: Vinculo.VinculosDoCaso = { pendente: null, anteriores: [] };
+vi.mock('@/servicos/vinculo', async (original) => ({
+  ...(await original<typeof Vinculo>()),
+  buscarVinculos: async () => respostaDeVinculo,
 }));
 
 const chamadasDeDecisao = vi.fn<(coCaso: string, decisao: string, motivo: string) => void>();
@@ -210,7 +218,7 @@ describe('tela do caso: decisão', () => {
     expect(screen.getByRole('radio', { name: /Não resolvido/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Encaminhar à perícia/ })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /^Resolvido/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/o vínculo com um candidato depende da dupla/)).toBeInTheDocument();
+    expect(screen.getByText(/fica resolvido\s+quando outra pessoa confirma/)).toBeInTheDocument();
   });
 
   it('(!) o botão só libera com decisão escolhida e motivo de pelo menos 10 caracteres', async () => {
@@ -253,5 +261,36 @@ describe('tela do caso: decisão', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Outra pessoa acabou de decidir este caso.');
     expect(screen.queryByText(/Caso decidido/)).not.toBeInTheDocument();
+  });
+});
+
+const PENDENTE: Vinculo.VinculoPendente = {
+  propostoPor: 'Ana', propostoEm: '2026-10-02 13:00:00.000000', propostoPorMim: false, justificativa: null,
+  candidato: {
+    codigo: 'DES-2026-MARIA1', nome: 'Maria da Silva', dataDesaparecimento: '2026-09-01', localDesaparecimento: null,
+    idadeNaOcorrencia: 30, fonte: 'Ligação', contato: 'Joana', telefone: null, escore: 90, itens: [],
+  },
+};
+
+describe('tela do caso: vínculo (US-30)', () => {
+  beforeEach(() => { respostaDeVinculo = { pendente: null, anteriores: [] }; });
+
+  it('sem vínculo: candidatos e decisão, e nenhum painel de vínculo', async () => {
+    resposta = CASO;
+    abrir();
+    await screen.findByRole('heading', { name: 'Candidatos' });
+    expect(screen.getByRole('heading', { name: 'Decisão' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Vínculo' })).not.toBeInTheDocument();
+    expect(screen.getByText(/proponha o vínculo com um candidato no painel Candidatos/)).toBeInTheDocument();
+  });
+
+  it('(!) com vínculo aguardando conferência: só a conferência; candidatos e decisão somem', async () => {
+    resposta = { ...CASO, stCaso: 'ADJUDICACAO' };
+    respostaDeVinculo = { pendente: PENDENTE, anteriores: [] };
+    abrir();
+    expect(await screen.findByRole('heading', { name: 'Vínculo' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Segunda conferência' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Candidatos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Decisão' })).not.toBeInTheDocument();
   });
 });

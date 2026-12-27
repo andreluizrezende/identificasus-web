@@ -24,6 +24,7 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Fotos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/fotos` |
 | Decisão do caso (no detalhe) | `/casos/:coCaso` | `POST /api/regulacao/casos/:coCaso/decisao` |
 | Candidatos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/candidatos` |
+| Vínculo e segunda conferência (no detalhe) | `/casos/:coCaso` | `GET/POST /api/regulacao/casos/:coCaso/vinculo`, `POST .../vinculo/conferencia` |
 | Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
 | Primeiro acesso ou senha esquecida | `/recuperar-senha` | `POST /api/sessao/recuperacao` e `.../confirmacao` |
 | Administração: profissionais | `/admin/profissionais` | `GET/POST /api/admin/profissionais`, `PATCH .../:id` |
@@ -71,14 +72,21 @@ campo continua recusada no login.
   faixa etária, estatura, tipagem e raça/cor, pesados pela procedência.
   Marcas e vestuário são texto livre, não pontuam, e a tela pede para comparar
   a olho. A regra completa está no README do backend.
+- **Vínculo (US-30):** no candidato aberto, "Propor vínculo" pede uma
+  justificativa e manda para a **segunda conferência**: o caso fica "Em
+  adjudicação", e candidatos e decisão somem até alguém conferir. Outra
+  pessoa (quem propôs não pode) vê o caso e o candidato lado a lado, **sem a
+  justificativa de quem propôs**, e confirma ou recusa com a própria.
+  Confirmado, o caso fica "Resolvido" e a pessoa sai dos procurados;
+  recusado, volta para a fila. Propostas já conferidas aparecem com as duas
+  justificativas.
 - **Decisão:** "Não resolvido" ou "Encaminhar à perícia", com motivo
   obrigatório (10 a 300 caracteres) que vai para o histórico com o autor. O
   caso sai da fila. Se outra estação decidiu antes, a tela avisa (409).
 
-**Ainda não existe:** a dupla conferência (US-30) e o desfecho "resolvido", que
-diz a quem o caso foi vinculado: a comparação mostra candidatos, mas ninguém
-vincula sem duas conferências independentes. O envio à perícia em si também
-continua fora do sistema.
+**Ainda não existe:** o envio à perícia em si (US-33): o console registra a
+decisão, e o encaminhamento ao IML continua fora do sistema. Também não há como
+retirar uma proposta de vínculo: quem propôs espera a segunda conferência.
 
 ## Stack
 
@@ -139,7 +147,8 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 | `servicos/api.test.ts` | token no cabeçalho, renovação e repetição no 401, validação Zod |
 | `servicos/regulacao.test.ts` | URLs, código codificado, escore e candidatos descartados pelo esquema do detalhe |
 | `servicos/desaparecidos.test.ts` | URLs, PATCH com 204, escore fora de 0 a 100 e resultado desconhecido recusados |
-| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, sem escore), Desaparecidos (cadastro, correção, situação) e admin/: estados de carga, erro, 401, 404 e 409 |
+| `servicos/vinculo.test.ts` | URLs da proposta e da conferência, justificativa aparada, situação desconhecida recusada |
+| `telas/*.test.tsx` | Entrar, RecuperarSenha, Fila, Caso (fotos e decisão), Candidatos (só sob pedido, lado a lado, proposta de vínculo), Vinculo (conferência às cegas, 403 e 404, propostas conferidas), Desaparecidos (cadastro, correção, situação) e admin/: estados de carga, erro, 401, 404 e 409 |
 | `componentes/componentes.test.tsx` | `Protegida` e `Moldura` (abas de cada área) |
 
 **Interface** (`e2e/`), com Playwright. O backend é simulado com `page.route`
@@ -150,7 +159,7 @@ de API nem de banco no ar.
 |---|---|
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
-| `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido pela aba e "localizado" |
+| `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, segunda conferência às cegas (confirmar e recusar) |
 
 > **Dublê de serviço nos testes de tela é função comum, e não `vi.fn` que
 > devolve promessa rejeitada.** O Vitest 4 acompanha a promessa devolvida pelo
@@ -174,9 +183,9 @@ dizendo isso.
 ```
 src/
 ├── dominio/       regras puras: prazo, datas, nomes de estado
-├── servicos/      sessão, cliente HTTP, regulação, desaparecidos e administração (Zod em toda resposta)
+├── servicos/      sessão, cliente HTTP, regulação, desaparecidos, vínculo e administração (Zod em toda resposta)
 ├── componentes/   Moldura (barra do console) e Protegida (exige sessão)
-├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Desaparecidos; admin/ Profissionais e Aparelhos
+├── telas/         Entrar, RecuperarSenha, Fila, Caso, Candidatos, Vinculo, Desaparecidos; admin/ Profissionais e Aparelhos
 └── estilos/       tokens (os mesmos do app de campo) e CSS global
 e2e/               testes de interface e o backend simulado
 ```

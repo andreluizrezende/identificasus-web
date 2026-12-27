@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Desaparecidos from '@/servicos/desaparecidos';
+import type * as Vinculo from '@/servicos/vinculo';
 import { Candidatos } from './Candidatos';
 
 // Dublê comum, e não vi.fn com promessa rejeitada (ver Caso.test.tsx).
@@ -15,6 +16,18 @@ vi.mock('@/servicos/desaparecidos', async (original) => ({
     chamadas(coCaso);
     if (resposta instanceof Error) throw resposta;
     return resposta;
+  },
+}));
+
+const aoPropor = vi.fn();
+const chamadasDeProposta = vi.fn<(coCaso: string, codigo: string, justificativa: string) => void>();
+let respostaDeProposta: { coCaso: string; stCaso: string } | Error = { coCaso: 'NN-2026-ABCDEFGH', stCaso: 'ADJUDICACAO' };
+vi.mock('@/servicos/vinculo', async (original) => ({
+  ...(await original<typeof Vinculo>()),
+  proporVinculo: async (coCaso: string, codigo: string, justificativa: string) => {
+    chamadasDeProposta(coCaso, codigo, justificativa);
+    if (respostaDeProposta instanceof Error) throw respostaDeProposta;
+    return respostaDeProposta;
   },
 }));
 
@@ -33,11 +46,16 @@ const MARIA: Desaparecidos.Candidato = {
 const ANA: Desaparecidos.Candidato = { ...MARIA, codigo: 'DES-2026-ANA222', nome: 'Ana Souza', escore: 40, itens: [] };
 
 function abrir() {
-  render(<MemoryRouter><Candidatos coCaso="NN-2026-ABCDEFGH" /></MemoryRouter>);
+  render(<MemoryRouter><Candidatos coCaso="NN-2026-ABCDEFGH" aoPropor={aoPropor} /></MemoryRouter>);
 }
 
 describe('painel de candidatos', () => {
-  beforeEach(() => chamadas.mockReset());
+  beforeEach(() => {
+    chamadas.mockReset();
+    chamadasDeProposta.mockReset();
+    aoPropor.mockReset();
+    respostaDeProposta = { coCaso: 'NN-2026-ABCDEFGH', stCaso: 'ADJUDICACAO' };
+  });
 
   it('(!) não compara sozinho: espera o pedido', () => {
     resposta = { coCaso: 'NN-2026-ABCDEFGH', avaliados: 1, comparavel: true, candidatos: [MARIA] };
@@ -98,5 +116,41 @@ describe('painel de candidatos', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Comparar com desaparecidos' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Caso não encontrado na fila');
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+  });
+
+  it('(!) propor pede justificativa de 10 caracteres e vai para a conferência, sem resolver', async () => {
+    resposta = { coCaso: 'NN-2026-ABCDEFGH', avaliados: 1, comparavel: true, candidatos: [MARIA] };
+    const usuario = userEvent.setup();
+    abrir();
+    await usuario.click(screen.getByRole('button', { name: 'Comparar com desaparecidos' }));
+    const item = (await screen.findAllByRole('listitem'))[0]!;
+    await usuario.click(within(item).getByText('Lado a lado'));
+    await usuario.click(within(item).getByRole('button', { name: 'Propor vínculo com Maria da Silva' }));
+
+    const form = within(item).getByRole('form', { name: 'Propor vínculo com Maria da Silva' });
+    expect(within(form).getByText(/outra pessoa confere, sem ver a sua justificativa/)).toBeInTheDocument();
+    const botao = within(form).getByRole('button', { name: 'Enviar para conferência' });
+    await usuario.type(within(form).getByLabelText('Justificativa'), 'curta');
+    expect(botao).toBeDisabled();
+    await usuario.type(within(form).getByLabelText('Justificativa'), ' demais? tatuagem bate');
+    await usuario.click(botao);
+
+    expect(chamadasDeProposta).toHaveBeenCalledWith('NN-2026-ABCDEFGH', 'DES-2026-MARIA1', 'curta demais? tatuagem bate');
+    expect(aoPropor).toHaveBeenCalled();
+  });
+
+  it('proposta recusada pelo servidor (outra já aberta): mostra a mensagem', async () => {
+    resposta = { coCaso: 'NN-2026-ABCDEFGH', avaliados: 1, comparavel: true, candidatos: [MARIA] };
+    respostaDeProposta = new ErroApi(409, 'Este caso já tem um vínculo aguardando a segunda conferência.');
+    const usuario = userEvent.setup();
+    abrir();
+    await usuario.click(screen.getByRole('button', { name: 'Comparar com desaparecidos' }));
+    const item = (await screen.findAllByRole('listitem'))[0]!;
+    await usuario.click(within(item).getByText('Lado a lado'));
+    await usuario.click(within(item).getByRole('button', { name: /Propor vínculo/ }));
+    await usuario.type(within(item).getByLabelText('Justificativa'), 'Tatuagem e estatura batem.');
+    await usuario.click(within(item).getByRole('button', { name: 'Enviar para conferência' }));
+    expect(await within(item).findByRole('alert')).toHaveTextContent('já tem um vínculo aguardando');
+    expect(aoPropor).not.toHaveBeenCalled();
   });
 });

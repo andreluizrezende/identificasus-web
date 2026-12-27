@@ -307,3 +307,18 @@ button:disabled { cursor: default; opacity: .6; }
 .resultado-parcial { color: var(--atencao); }
 .resultado-incompativel { color: var(--critico); }
 .resultado-sem_dado, .resultado-nao_pontua { color: var(--ink-3); font-weight: 400; }
+
+/* Vínculo e dupla conferência (US-30). */
+.candidato-fixo { margin: 12px 0; }
+.candidato-linha { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--linha-2); }
+.candidato-corpo { padding: 12px 14px; }
+.candidato-corpo .ficha { margin-top: 12px; }
+.candidato details .formulario-acoes, .candidato details .decisao { margin-top: 0; }
+.vinculo-justificativa { margin: 12px 0; }
+.vinculo-justificativa span, .vinculos p span {
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--ink-3); margin-right: 6px;
+}
+.vinculo-anteriores { margin: 18px 0 8px; font-size: 13px; color: var(--ink-2); }
+.vinculos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vinculos li { border: 1px solid var(--linha-2); border-radius: var(--raio); padding: 10px 14px; }
+.vinculos p { margin: 6px 0 0; }

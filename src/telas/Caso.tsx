@@ -8,7 +8,10 @@ import {
 } from '@/servicos/regulacao';
 import type { Atributo, CodigoDaDecisao, Caso as DadosDoCaso, Foto } from '@/servicos/regulacao';
 import { esquecerSessao } from '@/servicos/sessao';
+import { buscarVinculos } from '@/servicos/vinculo';
+import type { VinculosDoCaso } from '@/servicos/vinculo';
 import { Candidatos } from './Candidatos';
+import { PainelDoVinculo } from './Vinculo';
 
 type Estado =
   | { tipo: 'carregando' }
@@ -76,13 +79,58 @@ export function Caso() {
         <Detalhe
           caso={estado.caso}
           aoDecidir={(stCaso) => setEstado({ tipo: 'pronto', caso: { ...estado.caso, stCaso } })}
+          aoRecarregar={() => void carregar()}
         />
       )}
     </Moldura>
   );
 }
 
-function Detalhe({ caso, aoDecidir }: { caso: DadosDoCaso; aoDecidir: (stCaso: string) => void }) {
+type EstadoDoVinculo =
+  | { tipo: 'carregando' }
+  | { tipo: 'pronto'; dados: VinculosDoCaso }
+  | { tipo: 'erro'; mensagem: string };
+
+const ESTADOS_DA_FILA = ['ANALISE', 'ADJUDICACAO'];
+
+/**
+ * (!) COM VÍNCULO AGUARDANDO CONFERÊNCIA, O CASO ESPERA A SEGUNDA PESSOA.
+ *     Candidatos e decisão somem até alguém conferir: uma proposta nova ou um
+ *     "não resolvido" por cima deixariam a conferência sem objeto (o servidor
+ *     recusa os dois com 409 de qualquer jeito).
+ */
+function Detalhe({ caso, aoDecidir, aoRecarregar }: {
+  caso: DadosDoCaso; aoDecidir: (stCaso: string) => void; aoRecarregar: () => void;
+}) {
+  const [vinculo, setVinculo] = useState<EstadoDoVinculo>({ tipo: 'carregando' });
+  const [resolvidoPorVinculo, setResolvidoPorVinculo] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    buscarVinculos(caso.coCaso).then(
+      (dados) => { if (ativo) setVinculo({ tipo: 'pronto', dados }); },
+      (erro: unknown) => {
+        if (ativo) {
+          setVinculo({ tipo: 'erro', mensagem: erro instanceof ErroApi ? erro.message : 'Não foi possível consultar o vínculo do caso.' });
+        }
+      },
+    );
+    return () => { ativo = false; };
+  }, [caso.coCaso]);
+
+  const pendente = vinculo.tipo === 'pronto' && vinculo.dados.pendente !== null;
+  const naFila = ESTADOS_DA_FILA.includes(caso.stCaso);
+
+  function aoConferir(stCaso: string): void {
+    if (stCaso === 'RESOLVIDO') {
+      setResolvidoPorVinculo(true);
+      aoDecidir(stCaso);
+    } else {
+      // Recusado: o caso volta para a fila, com candidatos e decisão de novo.
+      aoRecarregar();
+    }
+  }
+
   return (
     <>
       <div className="titulo">
@@ -143,7 +191,19 @@ function Detalhe({ caso, aoDecidir }: { caso: DadosDoCaso; aoDecidir: (stCaso: s
         )}
       </section>
 
-      <Candidatos coCaso={caso.coCaso} />
+      {vinculo.tipo === 'erro' && (
+        <div className="aviso" role="alert"><strong>{vinculo.mensagem}</strong></div>
+      )}
+      {vinculo.tipo === 'pronto' && (
+        <PainelDoVinculo
+          coCaso={caso.coCaso}
+          pendente={vinculo.dados.pendente}
+          anteriores={vinculo.dados.anteriores}
+          aoConferir={aoConferir}
+        />
+      )}
+
+      {naFila && !pendente && !resolvidoPorVinculo && <Candidatos coCaso={caso.coCaso} aoPropor={aoRecarregar} />}
 
       <Fotos coCaso={caso.coCaso} />
 
@@ -168,7 +228,7 @@ function Detalhe({ caso, aoDecidir }: { caso: DadosDoCaso; aoDecidir: (stCaso: s
         )}
       </section>
 
-      <Decidir coCaso={caso.coCaso} aoDecidir={aoDecidir} />
+      {!pendente && !resolvidoPorVinculo && <Decidir coCaso={caso.coCaso} aoDecidir={aoDecidir} />}
     </>
   );
 }
@@ -182,8 +242,8 @@ type EstadoDaDecisao =
  * Decisão do caso (US-31): tira o caso da fila com motivo e autor.
  *
  * (!) SÓ "NÃO RESOLVIDO" E "PERÍCIA". "Resolvido" diz a quem o caso foi
- *     vinculado, e vínculo exige a dupla conferência (US-30), que ainda não
- *     existe; a tela diz isso em vez de esconder a opção.
+ *     vinculado, e só sai da dupla conferência (US-30): proposta no painel
+ *     Candidatos, confirmação por outra pessoa. A tela diz isso.
  *
  * (!) MOTIVO OBRIGATÓRIO, com o mesmo mínimo do servidor. Ele vai para o
  *     histórico do caso, com o autor; o botão só libera com o motivo.
@@ -233,8 +293,8 @@ function Decidir({ coCaso, aoDecidir }: { coCaso: string; aoDecidir: (stCaso: st
     <section className="painel" aria-labelledby="titulo-decisao">
       <h2 id="titulo-decisao">Decisão</h2>
       <p className="painel-vazio">
-        &ldquo;Resolvido&rdquo; ainda não está disponível: o vínculo com um candidato depende da dupla
-        conferência. Por enquanto, a central pode encerrar sem identificação ou encaminhar à perícia.
+        Para resolver o caso, proponha o vínculo com um candidato no painel Candidatos: ele fica resolvido
+        quando outra pessoa confirma. Aqui, a central encerra sem identificação ou encaminha à perícia.
       </p>
       <form className="decisao" onSubmit={(e) => void registrar(e)}>
         <fieldset>

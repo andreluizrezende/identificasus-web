@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { CASO, DESAPARECIDA, entrarPelaTela, naFila, simularBackend } from './apoio';
+import {
+  CASO, DESAPARECIDA, PROPOSTA_DE_OUTRA_PESSOA, entrarPelaTela, naFila, simularBackend,
+} from './apoio';
 
 test.beforeEach(async ({ page }) => {
   await simularBackend(page);
@@ -71,5 +73,60 @@ test.describe('desaparecidos', () => {
     await expect(page.getByRole('status')).toContainText(`${DESAPARECIDA.nome}: localizado.`);
     await expect(linha).toContainText('Localizado');
     await expect(page.getByText('0 procurados')).toBeVisible();
+  });
+});
+
+test.describe('vínculo com dupla conferência (US-30)', () => {
+  test('propor manda para a conferência: o caso espera outra pessoa, sem candidatos nem decisão', async ({ page }) => {
+    await page.goto(`/casos/${CASO.coCaso}`);
+    await page.getByRole('button', { name: 'Comparar com desaparecidos' }).click();
+    const primeiro = page.getByRole('region', { name: 'Candidatos' }).getByRole('listitem').first();
+    await primeiro.getByText('Lado a lado').click();
+    await primeiro.getByRole('button', { name: `Propor vínculo com ${DESAPARECIDA.nome}` }).click();
+    await primeiro.getByLabel('Justificativa').fill('Sexo, estatura e idade batem com o cadastro.');
+    await primeiro.getByRole('button', { name: 'Enviar para conferência' }).click();
+
+    const vinculo = page.getByRole('region', { name: 'Vínculo' });
+    await expect(vinculo.getByRole('status')).toContainText('Falta a segunda conferência');
+    await expect(vinculo).toContainText('Sexo, estatura e idade batem com o cadastro.');
+    await expect(page.locator('.titulo .etiqueta')).toHaveText('Em adjudicação');
+    await expect(page.getByRole('region', { name: 'Candidatos' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Decisão' })).toHaveCount(0);
+    await expect(vinculo.getByRole('form', { name: 'Segunda conferência' })).toHaveCount(0);
+  });
+
+  test('(!) segunda conferência às cegas: confirmar resolve o caso', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await simularBackend(page, { vinculoPendente: PROPOSTA_DE_OUTRA_PESSOA });
+    await page.goto(`/casos/${CASO.coCaso}`);
+
+    const vinculo = page.getByRole('region', { name: 'Vínculo' });
+    await expect(vinculo).toContainText(`${PROPOSTA_DE_OUTRA_PESSOA.propostoPor} propôs vincular este caso a`);
+    await expect(vinculo).toContainText('a justificativa de quem propôs fica oculta');
+    await expect(vinculo.getByRole('table')).toContainText('Compatível');
+
+    const form = vinculo.getByRole('form', { name: 'Segunda conferência' });
+    await form.getByRole('radio', { name: /Confirmar o vínculo/ }).check();
+    await form.getByLabel('Sua justificativa').fill('Conferi item a item: tudo bate.');
+    await form.getByRole('button', { name: 'Registrar conferência' }).click();
+
+    await expect(vinculo.getByRole('status')).toContainText('Vínculo confirmado: caso resolvido.');
+    await expect(page.locator('.titulo .etiqueta')).toHaveText('Resolvido');
+    await expect(page.getByRole('region', { name: 'Decisão' })).toHaveCount(0);
+  });
+
+  test('recusar devolve o caso à fila, com candidatos e decisão de novo', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await simularBackend(page, { vinculoPendente: PROPOSTA_DE_OUTRA_PESSOA });
+    await page.goto(`/casos/${CASO.coCaso}`);
+
+    const form = page.getByRole('form', { name: 'Segunda conferência' });
+    await form.getByRole('radio', { name: /Recusar/ }).check();
+    await form.getByLabel('Sua justificativa').fill('A tatuagem do cadastro não aparece no caso.');
+    await form.getByRole('button', { name: 'Registrar conferência' }).click();
+
+    await expect(page.getByRole('region', { name: 'Candidatos' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Decisão' })).toBeVisible();
+    await expect(page.locator('.titulo .etiqueta')).toHaveText('Em análise');
   });
 });
