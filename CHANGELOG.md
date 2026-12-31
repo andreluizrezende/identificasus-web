@@ -5,7 +5,7 @@ número de versão; por isso o histórico é por data.
 
 *Os registros até 31/12/2026 foram reconstruídos do histórico do Git.*
 
-## Ainda não publicado
+## 2026-12-31
 
 - **Corrigido:** a aba RNDS mostra o que falta na configuração.
 - **Interno:** testes novos de administração, decisão, perícia, recuperação de

@@ -56,6 +56,38 @@ test.describe('envio à perícia (US-33)', () => {
     await expect(page.getByRole('row', { name: new RegExp(DESAPARECIDA.nome) })).toContainText('Localizado');
   });
 
+  test('(!) laudo recusado na segunda conferência: o caso não é resolvido, e o laudo é pedido de novo', async ({ page }) => {
+    await page.goto(`/pericias/${CASO.coCaso}`);
+    const envio = page.getByRole('form', { name: 'Registrar envio' });
+    await envio.getByLabel('Unidade pericial').fill('IML Nina Rodrigues');
+    await envio.getByLabel('Protocolo').fill('PRT-2026/0918');
+    await envio.getByLabel('Data do envio').fill('2026-10-03');
+    await envio.getByRole('button', { name: 'Registrar envio' }).click();
+
+    const laudo = page.getByRole('form', { name: 'Registrar laudo' });
+    await laudo.getByRole('radio', { name: /^Identificado/ }).check();
+    await laudo.getByLabel('Número do laudo').fill('L-999/2026');
+    await laudo.getByLabel('Data do laudo').fill('2026-10-10');
+    await laudo.getByLabel('Pessoa no cadastro de desaparecidos').selectOption(DESAPARECIDA.codigo);
+    await laudo.getByRole('button', { name: 'Registrar laudo' }).click();
+
+    const conferencia = page.getByRole('form', { name: 'Segunda conferência do laudo' });
+    const registrar = conferencia.getByRole('button', { name: 'Registrar conferência' });
+    await expect(registrar).toBeDisabled();
+    await conferencia.getByRole('radio', { name: /Recusar/ }).check();
+    await conferencia.getByLabel('Sua justificativa').fill('O número não confere com o documento.');
+    await registrar.click();
+
+    await expect(page.locator('.titulo .etiqueta')).toHaveText('Em perícia');
+    await expect(page.getByText('Laudos recusados na conferência')).toBeVisible();
+    await expect(page.getByText('O número não confere com o documento.')).toBeVisible();
+    await expect(page.getByRole('form', { name: 'Registrar laudo' })).toBeVisible();
+
+    // A pessoa continua procurada: laudo recusado não localiza ninguém.
+    await page.getByRole('link', { name: 'Desaparecidos' }).click();
+    await expect(page.getByRole('row', { name: new RegExp(DESAPARECIDA.nome) })).toContainText('Procurado');
+  });
+
   test('laudo sem identificação: caso encerrado como não resolvido', async ({ page }) => {
     await page.goto(`/pericias/${CASO.coCaso}`);
     const envio = page.getByRole('form', { name: 'Registrar envio' });

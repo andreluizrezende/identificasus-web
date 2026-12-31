@@ -176,6 +176,8 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 | `dominio/prazo.test.ts`, `dominio/datas.test.ts` | texto e cor do prazo, nomes dos estados, horário de Salvador |
 | `servicos/sessao.test.ts` | entrar, `sessionStorage`, renovação única, sair sem rede |
 | `servicos/api.test.ts` | token no cabeçalho, renovação e repetição no 401, validação Zod |
+| `servicos/administracao.test.ts`, `servicos/recuperacao.test.ts` | URLs e corpo dos cadastros e da recuperação de senha, recusas do servidor |
+| `rotas.test.tsx` | toda rota classificada (pública, regulação ou administração); senha esquecida abre sem sessão |
 | `servicos/regulacao.test.ts` | URLs, código codificado, escore e candidatos descartados pelo esquema do detalhe |
 | `servicos/desaparecidos.test.ts` | URLs, PATCH com 204, escore fora de 0 a 100 e resultado desconhecido recusados |
 | `servicos/vinculo.test.ts` | URLs da proposta e da conferência, justificativa aparada, situação desconhecida recusada |
@@ -193,6 +195,9 @@ de API nem de banco no ar.
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
 | `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, retirada por quem propôs, segunda conferência às cegas (confirmar e recusar) |
+| `decisao.spec.ts` | decisão do caso, com motivo, caso já decidido em outra estação e fotos só sob pedido |
+| `administracao.spec.ts` | profissionais e aparelhos: cadastro, alteração e revogação |
+| `recuperar-senha.spec.ts` | pedido do código, erro e senha nova; política de privacidade sem sessão |
 | `rnds.spec.ts` | aba RNDS desligada, caso sem CPF/CNS devolvido à fila, CPF e CNS no cadastro |
 | `pericia.spec.ts` | aba Perícia, guia com os dados do caso, envio com protocolo, laudo identificado (espera a segunda conferência; confirmado, resolvido e pessoa localizada) e sem identificação |
 

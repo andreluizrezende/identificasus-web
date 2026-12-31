@@ -7,12 +7,16 @@ import type * as Sessao from '@/servicos/sessao';
 import { Aparelhos } from './Aparelhos';
 
 const chamadas = vi.fn<(nome: string, ...args: unknown[]) => void>();
-let lista: Administracao.Aparelho[] = [];
+let lista: Administracao.Aparelho[] | Error = [];
+let respostaDeRevogar: unknown = null;
 let respostaDeCadastro: unknown = null;
 
 vi.mock('@/servicos/administracao', async (original) => ({
   ...(await original<typeof Administracao>()),
-  buscarAparelhos: async () => lista,
+  buscarAparelhos: async () => {
+    if (lista instanceof Error) throw lista;
+    return lista;
+  },
   buscarReferencias: async () => ({
     bases: [{ codigo: 'SAMU-01', nome: 'Norte', ativa: true }, { codigo: 'SAMU-99', nome: 'Antiga', ativa: false }],
     perfis: [],
@@ -22,7 +26,11 @@ vi.mock('@/servicos/administracao', async (original) => ({
     if (respostaDeCadastro instanceof Error) throw respostaDeCadastro;
     return null;
   },
-  revogarAparelho: async (codigo: string, motivo: string) => { chamadas('revogar', codigo, motivo); return null; },
+  revogarAparelho: async (codigo: string, motivo: string) => {
+    chamadas('revogar', codigo, motivo);
+    if (respostaDeRevogar instanceof Error) throw respostaDeRevogar;
+    return null;
+  },
 }));
 vi.mock('@/servicos/sessao', async (original) => ({
   ...(await original<typeof Sessao>()),
@@ -40,7 +48,10 @@ const ESTACAO: Administracao.Aparelho = { ...TABLET, codigo: 'EST-0001', modelo:
 function abrir() {
   return render(
     <MemoryRouter initialEntries={['/admin/aparelhos']}>
-      <Routes><Route path="/admin/aparelhos" element={<Aparelhos />} /></Routes>
+      <Routes>
+        <Route path="/admin/aparelhos" element={<Aparelhos />} />
+        <Route path="/entrar" element={<p>tela de entrar</p>} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -49,6 +60,7 @@ beforeEach(() => {
   chamadas.mockReset();
   lista = [TABLET, ESTACAO];
   respostaDeCadastro = null;
+  respostaDeRevogar = null;
 });
 
 describe('aparelhos e estações', () => {
@@ -102,5 +114,47 @@ describe('aparelhos e estações', () => {
     const linha = (await screen.findByText('TAB-0001')).closest('tr') as HTMLElement;
     expect(within(linha).getByText(/Revogado em/)).toBeInTheDocument();
     expect(within(linha).queryByRole('button', { name: 'Revogar' })).not.toBeInTheDocument();
+  });
+
+  it('código recusado pela validação: explica o formato', async () => {
+    respostaDeCadastro = new ErroApi(400, 'Não foi possível concluir a operação.');
+    const u = userEvent.setup();
+    abrir();
+    const form = await screen.findByRole('form', { name: 'Autorizar aparelho' });
+    await u.type(within(form).getByLabelText('Código da etiqueta'), 'TAB-HOM-1');
+    await u.click(within(form).getByRole('button', { name: 'Autorizar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('reservado à homologação');
+  });
+
+  it('(!) revogação recusada: o motivo aparece, e o aparelho não é dado como revogado', async () => {
+    respostaDeRevogar = new ErroApi(409, 'Este aparelho já foi revogado.');
+    const u = userEvent.setup();
+    abrir();
+    const linha = (await screen.findByText('TAB-0001')).closest('tr') as HTMLElement;
+    await u.click(within(linha).getByRole('button', { name: 'Revogar' }));
+    await u.type(within(linha).getByLabelText('Motivo'), 'Tablet roubado na base.');
+    await u.click(within(within(linha).getByRole('group')).getByRole('button', { name: 'Revogar' }));
+    expect(await within(linha).findByRole('alert')).toHaveTextContent('Este aparelho já foi revogado.');
+    expect(screen.queryByText(/Ele não entra mais no sistema/)).not.toBeInTheDocument();
+  });
+
+  it('cancelar a revogação não manda nada', async () => {
+    const u = userEvent.setup();
+    abrir();
+    const linha = (await screen.findByText('TAB-0001')).closest('tr') as HTMLElement;
+    await u.click(within(linha).getByRole('button', { name: 'Revogar' }));
+    await u.click(within(linha).getByRole('button', { name: 'Cancelar' }));
+    expect(within(linha).queryByRole('group')).not.toBeInTheDocument();
+    expect(chamadas).not.toHaveBeenCalled();
+  });
+
+  it('erro ao carregar aparece; sessão encerrada volta para entrar', async () => {
+    lista = new ErroApi(500, 'O servidor não respondeu agora.');
+    const { unmount } = abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu agora.');
+    unmount();
+    lista = new ErroApi(401, 'Sua sessão terminou.');
+    abrir();
+    expect(await screen.findByText('tela de entrar')).toBeInTheDocument();
   });
 });

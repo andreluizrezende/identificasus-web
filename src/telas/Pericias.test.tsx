@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Servico from '@/servicos/pericia';
 import { Pericias } from './Pericias';
@@ -45,5 +45,24 @@ describe('lista Em perícia', () => {
     resposta = new ErroApi(500, 'Falhou.');
     abrir();
     expect(await screen.findByRole('alert')).toHaveTextContent('Falhou.');
+  });
+
+  it('sessão encerrada: volta para entrar', async () => {
+    resposta = new ErroApi(401, 'Sua sessão terminou.');
+    render(
+      <MemoryRouter initialEntries={['/pericias']}>
+        <Routes>
+          <Route path="/pericias" element={<Pericias />} />
+          <Route path="/entrar" element={<p>tela de entrar</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('tela de entrar')).toBeInTheDocument();
+  });
+
+  it('falha sem resposta do servidor: mensagem própria, e não a técnica', async () => {
+    resposta = new TypeError('Failed to fetch');
+    abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os casos em perícia.');
   });
 });

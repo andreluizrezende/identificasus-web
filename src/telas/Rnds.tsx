@@ -11,6 +11,8 @@ type Carga =
   | { tipo: 'pronto'; painel: PainelRnds }
   | { tipo: 'erro'; mensagem: string };
 
+interface Aviso { ok: boolean; texto: string }
+
 const AMBIENTES = { homologacao: 'homologação', producao: 'produção' } as const;
 
 /**
@@ -22,7 +24,7 @@ const AMBIENTES = { homologacao: 'homologação', producao: 'produção' } as co
 export function Rnds() {
   const navegar = useNavigate();
   const [carga, setCarga] = useState<Carga>({ tipo: 'carregando' });
-  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -40,11 +42,11 @@ export function Rnds() {
 
   useEffect(() => { void carregar(); }, [carregar]);
 
-  async function agir(acao: () => Promise<string>): Promise<void> {
+  async function agir(acao: () => Promise<Aviso>): Promise<void> {
     setOcupado(true);
     setAviso(null);
     try {
-      setAviso({ ok: true, texto: await acao() });
+      setAviso(await acao());
       await carregar();
     } catch (erro) {
       setAviso({ ok: false, texto: erro instanceof ErroApi ? erro.message : 'Não foi possível concluir.' });
@@ -118,7 +120,7 @@ export function Rnds() {
                           aria-label={`Tentar de novo ${e.coCaso}`}
                           onClick={() => void agir(async () => {
                             await pedirReenvio(e.coCaso);
-                            return `${e.coCaso} voltou para a fila de envio.`;
+                            return { ok: true, texto: `${e.coCaso} voltou para a fila de envio.` };
                           })}
                         >
                           Tentar de novo
@@ -157,11 +159,12 @@ function Configuracao({ painel }: { painel: PainelRnds }) {
   );
 }
 
-function resumoDoEnvio(r: ResultadoDoEnvio): string {
-  if (r.erroDeConfiguracao) throw new Error(r.erroDeConfiguracao);
-  if (r.tentados === 0) return 'Nada para enviar agora.';
+function resumoDoEnvio(r: ResultadoDoEnvio): Aviso {
+  // Nada saiu: o motivo (ex.: certificado vencido) é o que a central precisa ler.
+  if (r.erroDeConfiguracao) return { ok: false, texto: r.erroDeConfiguracao };
+  if (r.tentados === 0) return { ok: true, texto: 'Nada para enviar agora.' };
   const partes = [`${r.enviados} ${r.enviados === 1 ? 'enviado' : 'enviados'}`];
   if (r.semIdentificador > 0) partes.push(`${r.semIdentificador} sem CPF/CNS`);
   if (r.falhas > 0) partes.push(`${r.falhas} com falha`);
-  return `${partes.join(', ')}.`;
+  return { ok: true, texto: `${partes.join(', ')}.` };
 }

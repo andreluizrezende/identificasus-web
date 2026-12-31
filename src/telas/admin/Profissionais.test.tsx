@@ -7,13 +7,16 @@ import { Profissionais } from './Profissionais';
 
 // Dublê comum, e não vi.fn devolvendo promessa (ver Caso.test.tsx).
 const chamadas = vi.fn<(nome: string, ...args: unknown[]) => void>();
-let lista: Administracao.Profissional[] = [];
+let lista: Administracao.Profissional[] | Error = [];
 let respostaDeCriar: { id: number } | Error = { id: 77 };
 let respostaDeAlterar: unknown = null;
 
 vi.mock('@/servicos/administracao', async (original) => ({
   ...(await original<typeof Administracao>()),
-  buscarProfissionais: async () => lista,
+  buscarProfissionais: async () => {
+    if (lista instanceof Error) throw lista;
+    return lista;
+  },
   buscarReferencias: async () => ({
     bases: [{ codigo: 'SAMU-01', nome: 'Norte', ativa: true }],
     perfis: [{ codigo: 'CAMPO', nome: 'Profissional de campo' }, { codigo: 'REGULACAO', nome: 'Regulacao' }],
@@ -40,7 +43,10 @@ const ANA: Administracao.Profissional = {
 function abrir() {
   return render(
     <MemoryRouter initialEntries={['/admin/profissionais']}>
-      <Routes><Route path="/admin/profissionais" element={<Profissionais />} /></Routes>
+      <Routes>
+        <Route path="/admin/profissionais" element={<Profissionais />} />
+        <Route path="/entrar" element={<p>tela de entrar</p>} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -123,5 +129,59 @@ describe('profissionais', () => {
     await u.click(screen.getByLabelText('Regulacao'));
     await u.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(chamadas).toHaveBeenCalledWith('alterar', 5, { finalidade: 'ADJUDICACAO', perfis: ['REGULACAO'] });
+  });
+
+  it('(!) alteração de acesso recusada: o motivo aparece e o editor continua aberto', async () => {
+    respostaDeAlterar = new ErroApi(400, 'Você não pode tirar de si a administração.');
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: 'Alterar acesso' }));
+    await u.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Você não pode tirar de si a administração.');
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeInTheDocument();
+  });
+
+  it('cancelar o cadastro e o editor não manda nada', async () => {
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: 'Cadastrar profissional' }));
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('form', { name: 'Cadastrar profissional' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Alterar acesso' }));
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('button', { name: 'Salvar' })).not.toBeInTheDocument();
+    expect(chamadas).not.toHaveBeenCalled();
+  });
+
+  it('validação do servidor sem campo apontado: diz o que conferir', async () => {
+    respostaDeCriar = new ErroApi(400, 'Não foi possível concluir a operação.');
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: 'Cadastrar profissional' }));
+    const form = screen.getByRole('form', { name: 'Cadastrar profissional' });
+    await u.type(within(form).getByLabelText('Nome completo'), 'Bruno Teste');
+    await u.type(within(form).getByLabelText('CPF'), '111');
+    await u.type(within(form).getByLabelText('E-mail'), 'bruno@exemplo.org');
+    await u.click(within(form).getByRole('button', { name: 'Cadastrar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('CPF válido');
+  });
+
+  it('conta inativa oferece reativar', async () => {
+    lista = [{ ...ANA, ativo: false }];
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: 'Reativar' }));
+    expect(chamadas).toHaveBeenCalledWith('alterar', 5, { ativo: true });
+    expect(await screen.findByText('Ana Teste foi reativado(a).')).toBeInTheDocument();
+  });
+
+  it('erro ao carregar aparece; sessão encerrada volta para entrar', async () => {
+    lista = new ErroApi(500, 'O servidor não respondeu agora.');
+    const { unmount } = abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu agora.');
+    unmount();
+    lista = new ErroApi(401, 'Sua sessão terminou.');
+    abrir();
+    expect(await screen.findByText('tela de entrar')).toBeInTheDocument();
   });
 });

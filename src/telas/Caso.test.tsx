@@ -265,6 +265,23 @@ describe('tela do caso: decisão', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Outra pessoa acabou de decidir este caso.');
     expect(screen.queryByText(/Caso decidido/)).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['caso já fora da fila', new ErroApi(404, 'x'), 'Este caso já não está na fila da regulação.'],
+    ['servidor fora', new ErroApi(500, 'O servidor não respondeu agora.'), 'O servidor não respondeu agora.'],
+    ['sem rede', new TypeError('Failed to fetch'), 'Não foi possível registrar a decisão. Tente de novo.'],
+  ])('%s: diz o motivo e mantém o que foi escrito', async (_nome, erro, texto) => {
+    respostaDeDecisao = erro;
+    const usuario = userEvent.setup();
+    abrir();
+    await usuario.click(await screen.findByRole('radio', { name: /Não resolvido/ }));
+    await usuario.type(screen.getByRole('textbox', { name: 'Motivo' }), 'Buscas esgotadas sem candidato.');
+    await usuario.click(screen.getByRole('button', { name: 'Registrar decisão' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(texto);
+    expect(screen.getByRole('textbox', { name: 'Motivo' })).toHaveValue('Buscas esgotadas sem candidato.');
+    expect(screen.queryByText(/Caso decidido/)).not.toBeInTheDocument();
+  });
 });
 
 const PENDENTE: Vinculo.VinculoPendente = {

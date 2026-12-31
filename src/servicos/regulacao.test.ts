@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buscarCaso, buscarFila, esquemaCaso } from './regulacao';
+import { buscarCaso, buscarFila, buscarFotos, decidirCaso, esquemaCaso } from './regulacao';
 
 const ITEM = {
   coCaso: 'NN-2026-ABCDEFGH', stCaso: 'ANALISE', noBase: 'Base Centro',
@@ -43,5 +43,31 @@ describe('serviço da regulação', () => {
 
   it('caso sem campo obrigatório é recusado', () => {
     expect(esquemaCaso.safeParse({ ...CASO, noBase: undefined }).success).toBe(false);
+  });
+
+  const FOTO = {
+    idMidia: 3, dsLegenda: null, nuTamanho: 2048, capturadaEm: '2026-10-01 01:20:00.000000', noAutor: 'Equipe',
+    url: 'https://store.private.blob.vercel-storage.com/casos/a.jpg?assinada', validaAte: '2026-10-01T02:00:00Z',
+  };
+
+  it('fotos vêm da rota própria do caso', async () => {
+    fetchFalso.mockResolvedValueOnce(json([FOTO]));
+    expect(await buscarFotos('NN-2026-ABCDEFGH')).toEqual([FOTO]);
+    expect(fetchFalso.mock.calls[0]?.[0]).toBe('/api/regulacao/casos/NN-2026-ABCDEFGH/fotos');
+  });
+
+  it.each(['http://store.exemplo/a.jpg', 'javascript:alert(1)', 'data:image/png;base64,AA=='])(
+    '(!) foto com URL que não é https é recusada: %s', async (url) => {
+      fetchFalso.mockResolvedValueOnce(json([{ ...FOTO, url }]));
+      await expect(buscarFotos('NN-1')).rejects.toThrow();
+    });
+
+  it('decisão vai com o motivo aparado, e sem o autor (o servidor tira do token)', async () => {
+    fetchFalso.mockResolvedValueOnce(json({ coCaso: 'NN-1', stCaso: 'PERICIA' }));
+    expect(await decidirCaso('NN-1', 'PERICIA', '  Tatuagem rara, sem candidato.  ')).toEqual({ coCaso: 'NN-1', stCaso: 'PERICIA' });
+    const [caminho, init] = fetchFalso.mock.calls[0] as [string, RequestInit];
+    expect(caminho).toBe('/api/regulacao/casos/NN-1/decisao');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ decisao: 'PERICIA', motivo: 'Tatuagem rara, sem candidato.' });
   });
 });
