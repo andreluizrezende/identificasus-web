@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  abrirLaudo, anexarLaudo, buscarPericia, buscarPericias, esquemaCasoEmPericia, problemaNoArquivo, registrarEnvio, registrarLaudo,
+  abrirLaudo, anexarLaudo, buscarPericia, buscarPericias, conferirLaudo, esquemaCasoEmPericia, problemaNoArquivo, registrarEnvio, registrarLaudo,
 } from './pericia';
 
 const json = (corpo: unknown, status = 200) =>
@@ -44,6 +44,22 @@ describe('serviço da perícia', () => {
     });
     expect(r.stCaso).toBe('NAO_RESOLVIDO');
     expect(fetchFalso.mock.calls[1]?.[0]).toBe('/api/regulacao/pericias/NN-1/laudo');
+  });
+
+  it('conferência do laudo com POST; backend anterior ao db/23 abre com os padrões', async () => {
+    fetchFalso.mockResolvedValueOnce(json({ coCaso: 'NN-1', stCaso: 'RESOLVIDO' }));
+    await conferirLaudo('NN-1', { decisao: 'CONFIRMAR', justificativa: ' Bate com o documento. ', laudoRegistradoEm: 'T1' });
+    expect(fetchFalso.mock.calls[0]?.[0]).toBe('/api/regulacao/pericias/NN-1/laudo/conferencia');
+    expect(JSON.parse(String((fetchFalso.mock.calls[0]?.[1] as RequestInit).body)))
+      .toEqual({ decisao: 'CONFIRMAR', justificativa: 'Bate com o documento.', laudoRegistradoEm: 'T1' });
+
+    const antiga = {
+      unidade: 'IML', protocolo: 'P', dataEnvio: '2026-10-02', enviadoPor: 'Ana',
+      laudo: { resultado: 'IDENTIFICADO', numero: 'L', data: '2026-10-10', codigoDesaparecido: null, nomeIdentificado: 'José', observacao: null, registradoPor: 'B' },
+    };
+    const r = esquemaCasoEmPericia.parse({ caso: CASO, encaminhamento: null, pericia: antiga });
+    expect(r.pericia?.laudo).toMatchObject({ aguardandoConferencia: false, conferencia: null });
+    expect(r.pericia?.laudosRecusados).toEqual([]);
   });
 
   it('resultado de laudo desconhecido não passa pelo esquema', () => {

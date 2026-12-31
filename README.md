@@ -27,7 +27,7 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 | Vínculo e segunda conferência (no detalhe) | `/casos/:coCaso` | `GET/POST /api/regulacao/casos/:coCaso/vinculo`, `POST .../vinculo/conferencia`, `POST .../vinculo/retirada` |
 | Desaparecidos | `/desaparecidos` | `GET/POST /api/regulacao/desaparecidos`, `PATCH .../:codigo` |
 | Em perícia | `/pericias` | `GET /api/regulacao/pericias` |
-| Caso em perícia: guia, envio e laudo | `/pericias/:coCaso` | `GET /api/regulacao/pericias/:coCaso`, `POST .../envio`, `POST .../laudo` |
+| Caso em perícia: guia, envio e laudo | `/pericias/:coCaso` | `GET /api/regulacao/pericias/:coCaso`, `POST .../envio`, `POST .../laudo`, `POST .../laudo/conferencia` |
 | Laudo digitalizado (no caso em perícia) | `/pericias/:coCaso` | `POST /api/regulacao/laudos/upload` (token do Blob), `POST/GET .../pericias/:coCaso/laudo/arquivo` |
 | Publicação na RNDS | `/rnds` | `GET /api/regulacao/rnds`, `POST .../envio`, `POST .../:coCaso/reenvio` |
 | Primeiro acesso ou senha esquecida | `/recuperar-senha` | `POST /api/sessao/recuperacao` e `.../confirmacao` |
@@ -96,8 +96,10 @@ campo continua recusada no login.
   esconde o resto. Depois a central registra o **envio** (unidade, protocolo,
   data) e, quando o laudo volta, o **resultado**: identificado, ligando a
   pessoa ao cadastro de desaparecidos (que sai como localizado) ou só com o
-  nome do laudo, e o caso fica "Resolvido"; sem identificação, "Não
-  resolvido". Não há integração com o IML: protocolo e laudo vêm dos
+  nome do laudo; sem identificação, "Não resolvido". Laudo que identifica
+  espera **outra pessoa** conferir (RN-10): quem registrou vê só o aviso;
+  confirmado, o caso fica "Resolvido"; recusado, o laudo fica listado com a
+  justificativa e o registro é refeito. Não há integração com o IML: protocolo e laudo vêm dos
   documentos.
 - **Laudo digitalizado:** com o laudo registrado, a central anexa o arquivo
   (PDF, JPG ou PNG, até 20 MB). O navegador envia direto ao Blob privado,
@@ -192,7 +194,7 @@ de API nem de banco no ar.
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
 | `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, retirada por quem propôs, segunda conferência às cegas (confirmar e recusar) |
 | `rnds.spec.ts` | aba RNDS desligada, caso sem CPF/CNS devolvido à fila, CPF e CNS no cadastro |
-| `pericia.spec.ts` | aba Perícia, guia com os dados do caso, envio com protocolo, laudo identificado (resolvido e pessoa localizada) e sem identificação |
+| `pericia.spec.ts` | aba Perícia, guia com os dados do caso, envio com protocolo, laudo identificado (espera a segunda conferência; confirmado, resolvido e pessoa localizada) e sem identificação |
 
 > **Dublê de serviço nos testes de tela é função comum, e não `vi.fn` que
 > devolve promessa rejeitada.** O Vitest 4 acompanha a promessa devolvida pelo
@@ -223,8 +225,14 @@ src/
 e2e/               testes de interface e o backend simulado
 ```
 
+`public/` tem os emblemas do SAMU e a **política de privacidade do app**
+(`privacidade.html`), publicada junto com o console porque o Google Play exige
+um endereço público.
+
 Em produção (`vercel.json`), `/api` é repassado para o backend na mesma origem:
-proxy, e não CORS, como no app.
+proxy, e não CORS, como no app. O mesmo arquivo define os cabeçalhos de
+segurança: CSP sem script inline, bloqueio de enquadramento, `nosniff`, sem
+referência, e câmera e localização negadas.
 
 ## Produção
 
@@ -234,8 +242,10 @@ publica sozinho). Não há variável de ambiente: o endereço do backend está n
 `vercel.json`, e o console não guarda segredo nenhum.
 
 O backend escolhe o banco pela finalidade, e a do console é ADJUDICACAO: sem
-`DATABASE_URL_ADJUDICACAO` em Production no projeto do backend, toda rota do
-console responde 500 (ver `PENDENCIAS.md` do backend).
+`DATABASE_URL_ADJUDICACAO` em Production no projeto do backend, toda rota da
+regulação responde 500; sem `DATABASE_URL_ADMINISTRACAO`, toda rota do cadastro.
+Cada uma usa o próprio usuário de banco (`nri_adjudicacao` e
+`nri_administracao`).
 
 As estações entram com o código cadastrado em `mob_dispositivo`. Enquanto a
 SMS não manda a lista oficial, vale o de homologação: `APAR-HOM-0005`.

@@ -28,13 +28,15 @@ describe('lista Em perícia', () => {
 
   it('mostra quem aguarda envio e quem aguarda laudo, com link para o caso', async () => {
     resposta = [
-      { coCaso: 'NN-1', noBase: 'Base Centro', dtOcorrencia: '2026-09-30', hrOcorrencia: '22:15:00', encaminhadoEm: '2026-10-01 15:00:00', envio: null },
-      { coCaso: 'NN-2', noBase: 'Base Sul', dtOcorrencia: '2026-09-28', hrOcorrencia: '10:00:00', encaminhadoEm: null, envio: { unidade: 'IML Nina Rodrigues', protocolo: 'P-77', dataEnvio: '2026-09-30' } },
+      { coCaso: 'NN-1', noBase: 'Base Centro', dtOcorrencia: '2026-09-30', hrOcorrencia: '22:15:00', encaminhadoEm: '2026-10-01 15:00:00', envio: null, aguardandoConferencia: false },
+      { coCaso: 'NN-2', noBase: 'Base Sul', dtOcorrencia: '2026-09-28', hrOcorrencia: '10:00:00', encaminhadoEm: null, envio: { unidade: 'IML Nina Rodrigues', protocolo: 'P-77', dataEnvio: '2026-09-30' }, aguardandoConferencia: false },
+      { coCaso: 'NN-3', noBase: 'Base Sul', dtOcorrencia: '2026-09-27', hrOcorrencia: '10:00:00', encaminhadoEm: null, envio: { unidade: 'IML', protocolo: 'P-78', dataEnvio: '2026-09-29' }, aguardandoConferencia: true },
     ];
     abrir();
     expect(await screen.findByText('1 caso ainda não foi enviado.')).toBeInTheDocument();
     expect(screen.getByText('Aguardando envio')).toBeInTheDocument();
     expect(screen.getByText('Aguardando laudo')).toBeInTheDocument();
+    expect(screen.getByText('Aguardando segunda conferência')).toBeInTheDocument();
     expect(screen.getByText('P-77')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'NN-1' })).toHaveAttribute('href', '/pericias/NN-1');
   });

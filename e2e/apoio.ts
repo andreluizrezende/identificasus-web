@@ -124,7 +124,7 @@ function exigeToken(r: Route): boolean {
  * lista seguinte mostrar, como o servidor faria.
  */
 export async function simularBackend(
-  page: Page, opcoes: { vinculoPendente?: typeof PROPOSTA_DE_OUTRA_PESSOA } = {},
+  page: Page, opcoes: { vinculoPendente?: typeof PROPOSTA_DE_OUTRA_PESSOA; laudoDeOutraPessoa?: boolean } = {},
 ): Promise<void> {
   // Cópia: o PATCH e o laudo mudam a situação, e o objeto exportado vale para todos os testes do worker.
   const desaparecidos = [{ ...DESAPARECIDA }];
@@ -198,7 +198,8 @@ export async function simularBackend(
     json: stPericia === 'PERICIA'
       ? [{ coCaso: CASO.coCaso, noBase: CASO.noBase, dtOcorrencia: CASO.dtOcorrencia, hrOcorrencia: CASO.hrOcorrencia,
         encaminhadoEm: '2026-10-02 15:00:00.000000',
-        envio: pericia ? { unidade: pericia.unidade, protocolo: pericia.protocolo, dataEnvio: pericia.dataEnvio } : null }]
+        envio: pericia ? { unidade: pericia.unidade, protocolo: pericia.protocolo, dataEnvio: pericia.dataEnvio } : null,
+        aguardandoConferencia: (pericia?.laudo as { aguardandoConferencia?: boolean } | null | undefined)?.aguardandoConferencia ?? false }]
       : [],
   }));
   await page.route('**/api/regulacao/pericias/*', (r) => exigeToken(r) && r.fulfill({ json: casoEmPericia() }));
@@ -210,17 +211,37 @@ export async function simularBackend(
   await page.route('**/api/regulacao/pericias/*/laudo', async (r) => {
     if (!exigeToken(r) || !pericia) return;
     const l = r.request().postDataJSON() as Record<string, string | null>;
-    stPericia = l.resultado === 'IDENTIFICADO' ? 'RESOLVIDO' : 'NAO_RESOLVIDO';
+    // Laudo que identifica espera outra pessoa (RN-10): o caso continua em perícia.
+    stPericia = l.resultado === 'IDENTIFICADO' ? 'PERICIA' : 'NAO_RESOLVIDO';
     const ligada = desaparecidos.find((d) => d.codigo === l.codigoDesaparecido);
-    if (ligada) ligada.situacao = 'LOCALIZADO';
     pericia = {
       ...pericia,
       laudo: {
         resultado: l.resultado, numero: l.numeroLaudo, data: l.dataLaudo, codigoDesaparecido: l.codigoDesaparecido,
         nomeIdentificado: ligada?.nome ?? l.nomeIdentificado, observacao: l.observacao, registradoPor: SESSAO.usuario.no_usuario,
-        arquivo: null,
+        arquivo: null, registradoEm: '2026-10-10 14:00:00.000000', registradoPorMim: !opcoes.laudoDeOutraPessoa,
+        aguardandoConferencia: l.resultado === 'IDENTIFICADO', conferencia: null,
       },
     };
+    return r.fulfill({ json: { coCaso: CASO.coCaso, stCaso: stPericia } });
+  });
+  await page.route('**/api/regulacao/pericias/*/laudo/conferencia', async (r) => {
+    if (!exigeToken(r) || !pericia?.laudo) return;
+    const c = r.request().postDataJSON() as { decisao: string; justificativa: string };
+    const laudo = pericia.laudo as Record<string, string | null>;
+    const conferida = { por: 'Caio Regulador', em: '2026-10-11 10:00:00.000000', justificativa: c.justificativa };
+    if (c.decisao === 'CONFIRMAR') {
+      stPericia = 'RESOLVIDO';
+      const ligada = desaparecidos.find((d) => d.codigo === laudo.codigoDesaparecido);
+      if (ligada) ligada.situacao = 'LOCALIZADO';
+      pericia = { ...pericia, laudo: { ...laudo, aguardandoConferencia: false, conferencia: conferida } };
+    } else {
+      pericia = {
+        ...pericia, laudo: null,
+        laudosRecusados: [{ numero: laudo.numero, data: laudo.data, nomeIdentificado: laudo.nomeIdentificado,
+          registradoPor: laudo.registradoPor, conferidoPor: conferida.por, conferidoEm: conferida.em, justificativa: c.justificativa }],
+      };
+    }
     return r.fulfill({ json: { coCaso: CASO.coCaso, stCaso: stPericia } });
   });
   // Laudo digitalizado: o protocolo do SDK do Blob (token na API, PUT direto

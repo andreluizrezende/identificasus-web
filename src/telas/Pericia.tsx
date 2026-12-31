@@ -6,10 +6,11 @@ import { nomeDoEstado } from '@/dominio/prazo';
 import { buscarDesaparecidos } from '@/servicos/desaparecidos';
 import type { Desaparecido } from '@/servicos/desaparecidos';
 import {
-  ErroApi, abrirLaudo, anexarLaudo, buscarPericia, problemaNoArquivo, registrarEnvio, registrarLaudo,
+  ErroApi, abrirLaudo, anexarLaudo, buscarPericia, conferirLaudo, problemaNoArquivo, registrarEnvio, registrarLaudo,
 } from '@/servicos/pericia';
-import type { ArquivoDoLaudo, CasoEmPericia, DadosDoLaudo } from '@/servicos/pericia';
+import type { ArquivoDoLaudo, CasoEmPericia, DadosDoLaudo, LaudoRecusado, LaudoRegistrado } from '@/servicos/pericia';
 import { esquecerSessao, obterSessao } from '@/servicos/sessao';
+import { JUSTIFICATIVA_MAXIMA, JUSTIFICATIVA_MINIMA } from '@/servicos/vinculo';
 
 type Carga =
   | { tipo: 'carregando' }
@@ -25,8 +26,9 @@ type Carga =
  *     navegador, e o CSS de impressão deixa só a guia (classe `guia`). Abrir
  *     esta tela fica na trilha, como abrir o caso.
  *
- * (!) O LAUDO É DO PERITO. A central registra o que o laudo diz; não há
- *     dupla conferência aqui, porque a identificação foi feita fora dela.
+ * (!) O LAUDO INFORMA, NÃO RESOLVE (RN-10). Laudo que identifica espera
+ *     outra pessoa conferir o registro contra o documento; só a confirmação
+ *     resolve o caso. Laudo sem identificação encerra o caso na hora.
  */
 export function Pericia() {
   const navegar = useNavigate();
@@ -79,9 +81,13 @@ export function Pericia() {
             aoAnexar={async () => { setAviso('Laudo digitalizado anexado.'); await carregar(); }}
             aoEnviar={async () => { setAviso('Envio registrado. O caso agora aguarda o laudo.'); await carregar(); }}
             aoRegistrarLaudo={async (stCaso) => {
+              setAviso(MENSAGEM_DO_LAUDO[stCaso] ?? 'Laudo registrado.');
+              await carregar();
+            }}
+            aoConferir={async (stCaso) => {
               setAviso(stCaso === 'RESOLVIDO'
-                ? 'Laudo registrado: caso resolvido.'
-                : 'Laudo registrado: caso encerrado sem identificação.');
+                ? 'Laudo confirmado: caso resolvido.'
+                : 'Laudo recusado. O caso voltou a aguardar o registro do laudo.');
               await carregar();
             }}
           />
@@ -92,9 +98,21 @@ export function Pericia() {
   );
 }
 
-function Andamento({ dados, aoEnviar, aoRegistrarLaudo, aoAnexar }: {
+const MENSAGEM_DO_LAUDO: Record<string, string> = {
+  PERICIA: 'Laudo registrado. Falta a segunda conferência, por outra pessoa.',
+  NAO_RESOLVIDO: 'Laudo registrado: caso encerrado sem identificação.',
+  RESOLVIDO: 'Laudo registrado: caso resolvido.',
+};
+
+/** Verde: resolveu. Amarelo: espera a segunda pessoa. Vermelho: sem identificação. */
+function classeDoLaudo(laudo: LaudoRegistrado): string {
+  if (laudo.aguardandoConferencia) return 'aviso-espera';
+  return laudo.resultado === 'IDENTIFICADO' ? 'aviso-ok' : 'aviso';
+}
+
+function Andamento({ dados, aoEnviar, aoRegistrarLaudo, aoAnexar, aoConferir }: {
   dados: CasoEmPericia; aoEnviar: () => Promise<void>; aoRegistrarLaudo: (stCaso: string) => Promise<void>;
-  aoAnexar: () => Promise<void>;
+  aoAnexar: () => Promise<void>; aoConferir: (stCaso: string) => Promise<void>;
 }) {
   const { caso, pericia } = dados;
   return (
@@ -113,21 +131,33 @@ function Andamento({ dados, aoEnviar, aoRegistrarLaudo, aoAnexar }: {
         <FormularioLaudo coCaso={caso.coCaso} dataEnvio={pericia.dataEnvio} aoRegistrar={aoRegistrarLaudo} />
       )}
       {pericia?.laudo && (
-        <div className={pericia.laudo.resultado === 'IDENTIFICADO' ? 'aviso-ok laudo' : 'aviso laudo'}>
+        <div className={`${classeDoLaudo(pericia.laudo)} laudo`}>
           <strong>
             Laudo <span className="mono">{pericia.laudo.numero}</span> de {formatarData(pericia.laudo.data)}:{' '}
             {pericia.laudo.resultado === 'IDENTIFICADO'
               ? `identificado: ${pericia.laudo.nomeIdentificado ?? ''}`
               : 'sem identificação'}
           </strong>
-          {pericia.laudo.codigoDesaparecido && <>Cadastro de desaparecido <span className="mono">{pericia.laudo.codigoDesaparecido}</span>, agora localizado. </>}
+          {pericia.laudo.codigoDesaparecido && <>Cadastro de desaparecido <span className="mono">{pericia.laudo.codigoDesaparecido}</span>{pericia.laudo.aguardandoConferencia ? '' : ', agora localizado'}. </>}
           {pericia.laudo.observacao && <>{pericia.laudo.observacao} </>}
           Registrado por {pericia.laudo.registradoPor}.
+          {pericia.laudo.conferencia && (
+            <> Confirmado por {pericia.laudo.conferencia.por} em {formatarCarimbo(pericia.laudo.conferencia.em)}: {pericia.laudo.conferencia.justificativa}</>
+          )}
         </div>
       )}
       {pericia?.laudo && (pericia.laudo.arquivo
         ? <LaudoAnexado coCaso={caso.coCaso} arquivo={pericia.laudo.arquivo} />
         : <AnexarLaudo coCaso={caso.coCaso} aoAnexar={aoAnexar} />)}
+      {pericia?.laudo?.aguardandoConferencia && (pericia.laudo.registradoPorMim
+        ? (
+          <div className="aviso-espera laudo">
+            <strong>Falta a segunda conferência.</strong>
+            Outra pessoa da central precisa conferir; você não pode conferir o laudo que registrou.
+          </div>
+        )
+        : <ConferenciaDoLaudo key={pericia.laudo.registradoEm} coCaso={caso.coCaso} laudo={pericia.laudo} aoConferir={aoConferir} />)}
+      {pericia && pericia.laudosRecusados.length > 0 && <LaudosRecusados laudos={pericia.laudosRecusados} />}
     </section>
   );
 }
@@ -232,7 +262,7 @@ function FormularioLaudo({ coCaso, dataEnvio, aoRegistrar }: {
         <legend>Resultado do laudo</legend>
         <label className="decisao-opcao">
           <input type="radio" name="resultado" checked={resultado === 'IDENTIFICADO'} onChange={() => setResultado('IDENTIFICADO')} />
-          <span><strong>Identificado</strong><small>O caso fica resolvido.</small></span>
+          <span><strong>Identificado</strong><small>Outra pessoa confere antes de o caso ficar resolvido.</small></span>
         </label>
         <label className="decisao-opcao">
           <input type="radio" name="resultado" checked={resultado === 'NAO_IDENTIFICADO'} onChange={() => setResultado('NAO_IDENTIFICADO')} />
@@ -271,6 +301,80 @@ function FormularioLaudo({ coCaso, dataEnvio, aoRegistrar }: {
       {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
       <button type="submit" className="botao" disabled={!pronto || ocupado}>{ocupado ? 'Registrando…' : 'Registrar laudo'}</button>
     </form>
+  );
+}
+
+function ConferenciaDoLaudo({ coCaso, laudo, aoConferir }: {
+  coCaso: string; laudo: LaudoRegistrado; aoConferir: (stCaso: string) => Promise<void>;
+}) {
+  const [decisao, setDecisao] = useState<'CONFIRMAR' | 'RECUSAR' | null>(null);
+  const [texto, setTexto] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const tamanho = texto.trim().length;
+  const pronto = decisao !== null && tamanho >= JUSTIFICATIVA_MINIMA;
+
+  async function enviar(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    if (!pronto || decisao === null) return;
+    setErro(null);
+    setOcupado(true);
+    try {
+      const r = await conferirLaudo(coCaso, { decisao, justificativa: texto, laudoRegistradoEm: laudo.registradoEm });
+      await aoConferir(r.stCaso);
+    } catch (falha) {
+      setErro(falha instanceof ErroApi ? falha.message : 'Não foi possível registrar a conferência. Tente de novo.');
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="decisao laudo" onSubmit={(e) => void enviar(e)} aria-label="Segunda conferência do laudo">
+      <p className="painel-vazio">
+        Compare o registro acima com o documento do laudo: número, data, resultado e pessoa.
+        {!laudo.arquivo && ' A cópia digitalizada ainda não foi anexada; confira pelo documento original.'}
+      </p>
+      <fieldset>
+        <legend>Segunda conferência</legend>
+        <label className="decisao-opcao">
+          <input type="radio" name="conferencia-laudo" checked={decisao === 'CONFIRMAR'} onChange={() => setDecisao('CONFIRMAR')} />
+          <span><strong>Confirmar o laudo</strong><small>O caso fica resolvido e a pessoa ligada sai da lista de procurados.</small></span>
+        </label>
+        <label className="decisao-opcao">
+          <input type="radio" name="conferencia-laudo" checked={decisao === 'RECUSAR'} onChange={() => setDecisao('RECUSAR')} />
+          <span><strong>Recusar</strong><small>O registro fica guardado, com o anexo, e o laudo precisa ser registrado de novo.</small></span>
+        </label>
+      </fieldset>
+      <div className="campo">
+        <label htmlFor="justificativa-laudo"><span>Sua justificativa</span></label>
+        <textarea
+          id="justificativa-laudo" rows={3} maxLength={JUSTIFICATIVA_MAXIMA} value={texto}
+          onChange={(e) => setTexto(e.target.value)} aria-describedby="ajuda-justificativa-laudo"
+        />
+        <small id="ajuda-justificativa-laudo">
+          Fica registrada com o seu nome. Mínimo de {JUSTIFICATIVA_MINIMA} caracteres ({tamanho}/{JUSTIFICATIVA_MAXIMA}).
+        </small>
+      </div>
+      {erro && <div className="aviso" role="alert"><strong>{erro}</strong></div>}
+      <button type="submit" className="botao" disabled={!pronto || ocupado}>{ocupado ? 'Registrando…' : 'Registrar conferência'}</button>
+    </form>
+  );
+}
+
+function LaudosRecusados({ laudos }: { laudos: LaudoRecusado[] }) {
+  return (
+    <>
+      <h3 className="vinculo-anteriores">Laudos recusados na conferência</h3>
+      <ul className="vinculos">
+        {laudos.map((l) => (
+          <li key={l.conferidoEm}>
+            <strong>Laudo <span className="mono">{l.numero}</span> de {formatarData(l.data)}{l.nomeIdentificado ? `: ${l.nomeIdentificado}` : ''}</strong>
+            <p><span>Registro</span> {l.registradoPor}</p>
+            <p><span>Conferência</span> {l.conferidoPor}, <span className="mono">{formatarCarimbo(l.conferidoEm)}</span>: {l.justificativa}</p>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

@@ -14,6 +14,8 @@ let respostaDoEnvio: Error | null = null;
 const anexos = vi.fn<(coCaso: string, arquivo: File) => void>();
 let respostaDoAnexo: Error | null = null;
 const aberturas = vi.fn<(coCaso: string) => void>();
+const conferencias = vi.fn<(coCaso: string, dados: Parameters<typeof Servico.conferirLaudo>[1]) => void>();
+let respostaDaConferencia: Error | null = null;
 
 vi.mock('@/servicos/pericia', async (original) => ({
   ...(await original<typeof Servico>()),
@@ -25,7 +27,7 @@ vi.mock('@/servicos/pericia', async (original) => ({
     envios(coCaso, dados);
     if (respostaDoEnvio) throw respostaDoEnvio;
     if (!(estado instanceof Error)) {
-      estado = { ...estado, pericia: { ...dados, enviadoPor: 'Ana', laudo: null } };
+      estado = { ...estado, pericia: { ...dados, enviadoPor: 'Ana', laudo: null, laudosRecusados: [] } };
     }
   },
   anexarLaudo: async (coCaso: string, arquivo: File) => {
@@ -41,9 +43,25 @@ vi.mock('@/servicos/pericia', async (original) => ({
     aberturas(coCaso);
     return { url: 'https://blob.exemplo/laudo-assinado', validaAte: '2026-12-27T13:10:00Z' };
   },
+  conferirLaudo: async (coCaso: string, dados: Parameters<typeof Servico.conferirLaudo>[1]) => {
+    conferencias(coCaso, dados);
+    if (respostaDaConferencia) throw respostaDaConferencia;
+    const confirmar = dados.decisao === 'CONFIRMAR';
+    const stCaso = confirmar ? 'RESOLVIDO' : 'PERICIA';
+    if (!(estado instanceof Error) && estado.pericia?.laudo) {
+      const { laudo } = estado.pericia;
+      estado = {
+        ...estado, caso: { ...estado.caso, stCaso },
+        pericia: confirmar
+          ? { ...estado.pericia, laudo: { ...laudo, aguardandoConferencia: false, conferencia: { por: 'Caio', em: '2026-10-11 10:00:00', justificativa: dados.justificativa } } }
+          : { ...estado.pericia, laudo: null, laudosRecusados: [{ numero: laudo.numero, data: laudo.data, nomeIdentificado: laudo.nomeIdentificado, registradoPor: 'Bruno', conferidoPor: 'Caio', conferidoEm: '2026-10-11 10:00:00', justificativa: dados.justificativa }] },
+      };
+    }
+    return { coCaso, stCaso };
+  },
   registrarLaudo: async (coCaso: string, dados: Servico.DadosDoLaudo) => {
     laudos(coCaso, dados);
-    const stCaso = dados.resultado === 'IDENTIFICADO' ? 'RESOLVIDO' : 'NAO_RESOLVIDO';
+    const stCaso = dados.resultado === 'IDENTIFICADO' ? 'PERICIA' : 'NAO_RESOLVIDO';
     if (!(estado instanceof Error) && estado.pericia) {
       estado = {
         caso: { ...estado.caso, stCaso },
@@ -55,6 +73,7 @@ vi.mock('@/servicos/pericia', async (original) => ({
             codigoDesaparecido: dados.codigoDesaparecido,
             nomeIdentificado: dados.codigoDesaparecido ? 'Maria da Silva' : dados.nomeIdentificado,
             observacao: dados.observacao, registradoPor: 'Bruno', arquivo: null,
+            registradoEm: 'T1', registradoPorMim: true, aguardandoConferencia: dados.resultado === 'IDENTIFICADO', conferencia: null,
           },
         },
       };
@@ -84,7 +103,7 @@ const CASO: Servico.CasoEmPericia['caso'] = {
   historico: [],
 };
 const ENCAMINHAMENTO = { motivo: 'Tatuagem rara, sem candidato.', por: 'Carla', em: '2026-10-01 15:00:00' };
-const ENVIADO = { unidade: 'IML Nina Rodrigues', protocolo: 'P-77', dataEnvio: '2026-10-02', enviadoPor: 'Ana', laudo: null };
+const ENVIADO = { unidade: 'IML Nina Rodrigues', protocolo: 'P-77', dataEnvio: '2026-10-02', enviadoPor: 'Ana', laudo: null, laudosRecusados: [] };
 
 function abrir() {
   return render(
@@ -165,7 +184,7 @@ describe('caso em perícia', () => {
     expect(screen.queryByRole('form', { name: 'Registrar laudo' })).not.toBeInTheDocument();
   });
 
-  it('(!) laudo identificado liga ao cadastro: só procurados na lista, e o caso fica resolvido', async () => {
+  it('(!) laudo identificado liga ao cadastro: só procurados na lista, e o caso espera outra pessoa', async () => {
     estado = { caso: CASO, encaminhamento: ENCAMINHAMENTO, pericia: ENVIADO };
     const usuario = userEvent.setup();
     abrir();
@@ -184,9 +203,12 @@ describe('caso em perícia', () => {
     expect(laudos).toHaveBeenCalledWith('NN-2026-ABCDEFGH', expect.objectContaining({
       resultado: 'IDENTIFICADO', codigoDesaparecido: 'DES-2026-MARIA1', nomeIdentificado: null,
     }));
-    expect(await screen.findByText('Laudo registrado: caso resolvido.')).toBeInTheDocument();
+    expect(await screen.findByText('Laudo registrado. Falta a segunda conferência, por outra pessoa.')).toBeInTheDocument();
     expect(screen.getByText(/identificado: Maria da Silva/)).toBeInTheDocument();
-    expect(screen.getByText(/agora localizado/)).toBeInTheDocument();
+    expect(screen.queryByText(/agora localizado/)).not.toBeInTheDocument();
+    // Quem registrou não vê o formulário da conferência.
+    expect(screen.getByText(/você não pode conferir o laudo que registrou/)).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Segunda conferência do laudo' })).not.toBeInTheDocument();
   });
 
   it('laudo identificado fora do cadastro: manda o nome digitado', async () => {
@@ -201,6 +223,52 @@ describe('caso em perícia', () => {
     expect(laudos).toHaveBeenCalledWith('NN-2026-ABCDEFGH', expect.objectContaining({ codigoDesaparecido: null, nomeIdentificado: 'José Lima' }));
   });
 
+  describe('segunda conferência do laudo (RN-10)', () => {
+    const LAUDO = {
+      resultado: 'IDENTIFICADO' as const, numero: 'L-9', data: '2026-10-10', codigoDesaparecido: 'DES-2026-MARIA1',
+      nomeIdentificado: 'Maria da Silva', observacao: null, registradoPor: 'Bruno', arquivo: null,
+      registradoEm: 'T1', registradoPorMim: false, aguardandoConferencia: true, conferencia: null,
+    };
+    beforeEach(() => {
+      estado = { caso: CASO, encaminhamento: ENCAMINHAMENTO, pericia: { ...ENVIADO, laudo: LAUDO } };
+      respostaDaConferencia = null;
+      conferencias.mockReset();
+    });
+
+    async function preencher(opcao: RegExp) {
+      const usuario = userEvent.setup();
+      abrir();
+      const form = await screen.findByRole('form', { name: 'Segunda conferência do laudo' });
+      const botao = within(form).getByRole('button', { name: 'Registrar conferência' });
+      await usuario.click(within(form).getByRole('radio', { name: opcao }));
+      await usuario.type(within(form).getByLabelText('Sua justificativa'), 'curta');
+      expect(botao).toBeDisabled();
+      await usuario.type(within(form).getByLabelText('Sua justificativa'), ', agora com o mínimo');
+      await usuario.click(botao);
+    }
+
+    it('(!) outra pessoa confirma: caso resolvido, com quem conferiu', async () => {
+      await preencher(/Confirmar o laudo/);
+      expect(conferencias).toHaveBeenCalledWith('NN-2026-ABCDEFGH', { decisao: 'CONFIRMAR', justificativa: 'curta, agora com o mínimo', laudoRegistradoEm: 'T1' });
+      expect(await screen.findByText('Laudo confirmado: caso resolvido.')).toBeInTheDocument();
+      expect(screen.getByText(/agora localizado/)).toBeInTheDocument();
+      expect(screen.getByText(/Confirmado por Caio/)).toBeInTheDocument();
+    });
+
+    it('recusa: pede o laudo de novo e mostra o recusado', async () => {
+      await preencher(/Recusar/);
+      expect(await screen.findByText(/voltou a aguardar o registro do laudo/)).toBeInTheDocument();
+      expect(screen.getByRole('form', { name: 'Registrar laudo' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Laudos recusados na conferência' })).toBeInTheDocument();
+    });
+
+    it('recusa do servidor aparece no formulário', async () => {
+      respostaDaConferencia = new ErroApi(409, 'O laudo foi registrado de novo enquanto você conferia.');
+      await preencher(/Confirmar o laudo/);
+      expect(await screen.findByRole('alert')).toHaveTextContent('registrado de novo');
+    });
+  });
+
   it('caso fora da perícia: avisa', async () => {
     estado = new ErroApi(404, 'x');
     abrir();
@@ -211,6 +279,7 @@ describe('caso em perícia', () => {
     const LAUDO = {
       resultado: 'NAO_IDENTIFICADO' as const, numero: 'L-9', data: '2026-10-10', codigoDesaparecido: null,
       nomeIdentificado: null, observacao: null, registradoPor: 'Bruno', arquivo: null,
+      registradoEm: 'T1', registradoPorMim: false, aguardandoConferencia: false, conferencia: null,
     };
     const pdf = (bytes = 2048, tipo = 'application/pdf') => new File([new Uint8Array(bytes)], 'laudo.pdf', { type: tipo });
 

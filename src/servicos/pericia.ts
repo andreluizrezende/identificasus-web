@@ -19,6 +19,8 @@ export const esquemaItemDaPericia = z.object({
   hrOcorrencia: z.string(),
   encaminhadoEm: z.string().nullable(),
   envio: z.object({ unidade: z.string(), protocolo: z.string(), dataEnvio: z.string() }).nullable(),
+  /** Os campos da conferência têm padrão: um backend anterior ao db/23 não os manda. */
+  aguardandoConferencia: z.boolean().default(false),
 });
 export type ItemDaPericia = z.infer<typeof esquemaItemDaPericia>;
 
@@ -34,11 +36,27 @@ export const esquemaLaudo = z.object({
   nomeIdentificado: z.string().nullable(),
   observacao: z.string().nullable(),
   registradoPor: z.string(),
+  registradoEm: z.string().default(''),
+  /** Quem registrou não confere (RN-10). */
+  registradoPorMim: z.boolean().default(false),
+  aguardandoConferencia: z.boolean().default(false),
+  conferencia: z.object({ por: z.string(), em: z.string(), justificativa: z.string() }).nullable().default(null),
   /** Laudo digitalizado anexado; null enquanto não houver. */
   /** `default(null)`: um backend anterior ao db/19 não manda o campo, e a tela tem de abrir igual. */
   arquivo: esquemaArquivoDoLaudo.nullable().default(null),
 });
 export type LaudoRegistrado = z.infer<typeof esquemaLaudo>;
+
+export const esquemaLaudoRecusado = z.object({
+  numero: z.string(),
+  data: z.string(),
+  nomeIdentificado: z.string().nullable(),
+  registradoPor: z.string(),
+  conferidoPor: z.string(),
+  conferidoEm: z.string(),
+  justificativa: z.string(),
+});
+export type LaudoRecusado = z.infer<typeof esquemaLaudoRecusado>;
 
 export const esquemaPericia = z.object({
   unidade: z.string(),
@@ -46,6 +64,7 @@ export const esquemaPericia = z.object({
   dataEnvio: z.string(),
   enviadoPor: z.string(),
   laudo: esquemaLaudo.nullable(),
+  laudosRecusados: z.array(esquemaLaudoRecusado).default([]),
 });
 export type Pericia = z.infer<typeof esquemaPericia>;
 
@@ -87,6 +106,17 @@ export function registrarLaudo(coCaso: string, dados: DadosDoLaudo): Promise<{ c
     `/regulacao/pericias/${encodeURIComponent(coCaso)}/laudo`,
     z.object({ coCaso: z.string(), stCaso: z.string() }),
     { method: 'POST', body: JSON.stringify(dados) },
+  );
+}
+
+/** Segunda conferência do laudo que identifica, por outra pessoa (RN-10). */
+export function conferirLaudo(
+  coCaso: string, dados: { decisao: 'CONFIRMAR' | 'RECUSAR'; justificativa: string; laudoRegistradoEm: string },
+): Promise<{ coCaso: string; stCaso: string }> {
+  return requisitar(
+    `/regulacao/pericias/${encodeURIComponent(coCaso)}/laudo/conferencia`,
+    z.object({ coCaso: z.string(), stCaso: z.string() }),
+    { method: 'POST', body: JSON.stringify({ ...dados, justificativa: dados.justificativa.trim() }) },
   );
 }
 

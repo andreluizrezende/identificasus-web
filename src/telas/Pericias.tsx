@@ -13,7 +13,8 @@ type Carga =
 
 /**
  * Casos encaminhados à perícia (US-33): primeiro os que ainda não foram
- * enviados, depois os que esperam o laudo. Cada um abre a guia, o registro do
+ * enviados, depois os que esperam a segunda conferência do laudo, depois os
+ * que esperam o laudo. Cada um abre a guia, o registro do
  * envio e o do laudo.
  */
 export function Pericias() {
@@ -77,7 +78,9 @@ export function Pericias() {
                   <td>
                     {i.envio ? (
                       <>
-                        Aguardando laudo
+                        {i.aguardandoConferencia
+                          ? <strong className="resultado resultado-parcial">Aguardando segunda conferência</strong>
+                          : 'Aguardando laudo'}
                         <small className="celula-nota">
                           {i.envio.unidade} · protocolo <span className="mono">{i.envio.protocolo}</span> · {formatarData(i.envio.dataEnvio)}
                         </small>

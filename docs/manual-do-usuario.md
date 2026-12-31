@@ -9,8 +9,8 @@ Endereço: **https://identificasus.iabiohub.com**. Use um navegador
 atualizado (Google Chrome, Microsoft Edge ou Firefox) num computador.
 
 > **O sistema sugere; quem decide é a central.** Nenhuma pessoa é ligada a um
-> caso sem duas conferências independentes: duas pessoas da central, ou o laudo
-> do perito.
+> caso sem a conferência de duas pessoas da central, mesmo quando a
+> identificação vem do laudo pericial.
 
 ## Sumário
 
@@ -179,7 +179,8 @@ decidiu antes, a tela avisa e não grava a sua decisão.
 ## 8. Perícia
 
 A aba **Perícia** lista os casos encaminhados, primeiro os que **aguardam
-envio** e depois os que **aguardam laudo**. Clique no caso para abrir.
+envio**, depois os que **aguardam a segunda conferência** do laudo e, por fim,
+os que **aguardam laudo**. Clique no caso para abrir.
 
 1. **Imprimir a guia.** Clique em **Imprimir guia**. Sai só a guia de
    encaminhamento: dados da ocorrência, decisão da central com motivo e autor,
@@ -195,11 +196,25 @@ envio** e depois os que **aguardam laudo**. Clique no caso para abrir.
 
 | Laudo | O que acontece |
 |---|---|
-| Identificado | o caso fica **Resolvido**; a pessoa ligada sai da lista de procurados |
+| Identificado | o caso continua **Em perícia** até outra pessoa conferir o laudo |
 | Sem identificação | o caso fica **Não resolvido** |
 
-O laudo é a conferência independente, feita pelo perito. Por isso ele não
-passa pela segunda conferência da central.
+### Conferir o laudo (segunda pessoa)
+
+Laudo que identifica alguém só resolve o caso depois que **outra pessoa da
+central** confere o registro. Quem registrou o laudo não pode conferi-lo.
+
+1. Abra o caso na aba **Perícia** e compare o registro com o documento: número,
+   data, resultado e pessoa. Se houver cópia digitalizada, clique em **Abrir
+   laudo**.
+2. Escolha **Confirmar o laudo** ou **Recusar** e escreva a sua justificativa
+   (de 10 a 300 caracteres).
+3. Clique em **Registrar conferência**.
+
+| Conferência | O que acontece |
+|---|---|
+| Confirmar | o caso fica **Resolvido**; a pessoa ligada sai da lista de procurados |
+| Recusar | o laudo recusado fica guardado, com o anexo e a justificativa, e o caso volta a aguardar o registro do laudo |
 
 ### Anexar o laudo digitalizado
 
@@ -287,7 +302,7 @@ Contas da administração veem **Profissionais** e **Aparelhos e estações**.
 Os casos tratam de pessoas em situação vulnerável. Por isso:
 
 - **Tudo fica registrado.** Consultar a fila, abrir um caso, ver fotos,
-  comparar, propor, conferir, registrar laudo e abrir o laudo digitalizado
+  comparar, propor, conferir, registrar e conferir laudo e abrir o laudo digitalizado
   ficam na trilha de auditoria, com o seu nome e a hora. A trilha não pode
   ser alterada.
 - **Veja só o que precisa.** Fotos, candidatos e laudos só carregam quando
@@ -312,8 +327,12 @@ caso mostra quem e quando.
 **Não consigo conferir a proposta.** Quem propôs não pode conferir. Peça a
 outra pessoa da central.
 
-**Anexei o laudo errado.** O anexo não pode ser trocado pela tela. Registre o
-ocorrido e procure a administração do sistema.
+**Não consigo conferir o laudo.** Quem registrou não pode conferir. Peça a
+outra pessoa da central.
+
+**Anexei o laudo errado.** Se o laudo ainda espera a segunda conferência, peça
+a quem for conferir que recuse, e registre de novo com o arquivo certo. Depois
+disso, o anexo não pode ser trocado pela tela: registre o ocorrido e procure a administração do sistema.
 
 **A sessão encerrou sozinha.** Passaram as 72 horas, a sua senha foi trocada
 ou a conta foi desativada. Entre de novo.

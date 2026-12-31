@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { CASO, DESAPARECIDA, entrarPelaTela, naFila, simularBackend } from './apoio';
 
 test.beforeEach(async ({ page }) => {
-  await simularBackend(page);
+  // O laudo registrado aparece como de outra pessoa, para a mesma tela poder conferi-lo.
+  await simularBackend(page, { laudoDeOutraPessoa: true });
   await entrarPelaTela(page);
   await naFila(page);
 });
@@ -36,7 +37,15 @@ test.describe('envio à perícia (US-33)', () => {
     await laudo.getByLabel('Pessoa no cadastro de desaparecidos').selectOption(DESAPARECIDA.codigo);
     await laudo.getByRole('button', { name: 'Registrar laudo' }).click();
 
-    await expect(page.getByText('Laudo registrado: caso resolvido.')).toBeVisible();
+    // Uma pessoa só não resolve o caso (RN-10).
+    await expect(page.getByText('Laudo registrado. Falta a segunda conferência, por outra pessoa.')).toBeVisible();
+    await expect(page.locator('.titulo .etiqueta')).toHaveText('Em perícia');
+
+    const conferencia = page.getByRole('form', { name: 'Segunda conferência do laudo' });
+    await conferencia.getByRole('radio', { name: /Confirmar o laudo/ }).check();
+    await conferencia.getByLabel('Sua justificativa').fill('Número, data e nome conferem com o documento.');
+    await conferencia.getByRole('button', { name: 'Registrar conferência' }).click();
+    await expect(page.getByText('Laudo confirmado: caso resolvido.')).toBeVisible();
     await expect(page.locator('.titulo .etiqueta')).toHaveText('Resolvido');
     await expect(page.getByText(`identificado: ${DESAPARECIDA.nome}`)).toBeVisible();
 
