@@ -5,6 +5,13 @@ número de versão; por isso o histórico é por data.
 
 *Os registros até 31/12/2026 foram reconstruídos do histórico do Git.*
 
+## 2027-01-02
+
+- **Mudou:** texto auxiliar em cinza mais escuro, para ler melhor.
+- **Mudou:** política de privacidade do app cita a seleção no PET-Saúde.
+- **Interno:** testes dos cabeçalhos de segurança, da versão compilada sob a CSP
+  e de acessibilidade.
+
 ## 2026-12-31
 
 - **Corrigido:** a aba RNDS mostra o que falta na configuração.

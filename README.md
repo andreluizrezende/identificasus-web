@@ -173,6 +173,7 @@ aparelhos de `db/04_homologacao.sql`, por exemplo `APAR-HOM-0002`.
 
 | Arquivo | Cobre |
 |---|---|
+| `cabecalhos-de-seguranca.test.ts` | CSP e demais cabeçalhos do `vercel.json`, destino do `/api`, páginas sem script embutido |
 | `dominio/prazo.test.ts`, `dominio/datas.test.ts` | texto e cor do prazo, nomes dos estados, horário de Salvador |
 | `servicos/sessao.test.ts` | entrar, `sessionStorage`, renovação única, sair sem rede |
 | `servicos/api.test.ts` | token no cabeçalho, renovação e repetição no 401, validação Zod |
@@ -192,6 +193,8 @@ de API nem de banco no ar.
 
 | Arquivo | Cobre |
 |---|---|
+| `seguranca.spec.ts` | a versão compilada sob os cabeçalhos de produção; senha e sessão no navegador |
+| `acessibilidade.spec.ts` | nome dos controles, contraste e título de cada tela (administração em `administracao.spec.ts`) |
 | `entrar-e-sair.spec.ts` | recusa, pedido de entrada, sessão só na aba, volta ao caso depois de entrar, sair |
 | `fila-e-caso.spec.ts` | fila, detalhe do caso, caso fora da fila, sessão encerrada, navegação por teclado |
 | `candidatos-e-desaparecidos.spec.ts` | comparação só sob pedido, candidato lado a lado (também pelo teclado), cadastro de desaparecido e "localizado", proposta de vínculo, retirada por quem propôs, segunda conferência às cegas (confirmar e recusar) |

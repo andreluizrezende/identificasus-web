@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { conferirAcessibilidade } from './acessivel';
 import { SESSAO } from './apoio';
 
 /**
@@ -130,4 +131,14 @@ test('(!) autoriza um aparelho e revoga outro, com motivo obrigatório', async (
   await expect(linha).toContainText('Revogado em');
   await expect(linha.getByRole('button', { name: 'Revogar' })).toHaveCount(0);
   expect(corpos.at(-1)).toEqual({ motivo: 'Tablet roubado na base.' });
+});
+
+test('as duas telas passam na conferência de acessibilidade', async ({ page }) => {
+  await entrarNaAdministracao(page);
+  for (const [caminho, titulo] of [['/admin/profissionais', 'Profissionais'], ['/admin/aparelhos', 'Aparelhos e estações']] as const) {
+    await page.goto(caminho);
+    await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await conferirAcessibilidade(page, caminho);
+  }
 });

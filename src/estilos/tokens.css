@@ -6,7 +6,7 @@
   /* Plantão: azul-ardósia da barra e do texto, no lugar do quase-preto. */
   --ink: #1D2433;
   --ink-2: #485165;
-  --ink-3: #6B7488;
+  --ink-3: #5F687B; /* 4,68:1 ou mais sobre todos os fundos claros */
   --linha: #D5DAE2;
   --linha-2: #E8EBF0;
   --superficie: #FFFFFF;
