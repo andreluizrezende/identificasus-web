@@ -17,6 +17,19 @@ export const SESSAO = {
   dispositivo: { co_dispositivo: 'APAR-HOM-0002', id_base: 1, no_base: 'Base Centro' },
 };
 
+/** Formato de indicadores.service.ts: `null` é "menos de 5". */
+export const INDICADORES = {
+  atendidos: 128, identificados: 46, procurados: 73, localizados: null,
+  porMes: [3, 6, 8, 7, 11, 9, 14, 12, 16, 13, 18, 6].map((n, i) => ({
+    mes: new Date(Date.UTC(2026, 1 + i, 1)).toISOString().slice(0, 7), atendidos: n < 5 ? null : n,
+  })),
+  dadosDeTeste: true, atualizadoEm: '2027-01-02T18:00:00.000Z',
+};
+
+export async function simularIndicadores(page: Page): Promise<void> {
+  await page.route('**/api/indicadores', (r) => r.fulfill({ json: INDICADORES }));
+}
+
 export const RECUSA_CREDENCIAL = {
   sucesso: false,
   mensagem: 'E-mail ou senha incorretos',
@@ -186,6 +199,7 @@ export async function simularBackend(
     Object.assign(alvo, r.request().postDataJSON());
     return r.fulfill({ status: 204 });
   });
+  await simularIndicadores(page);
   // Perícia (US-33): o mesmo CASO, já encaminhado; envio e laudo ficam guardados.
   let pericia: Record<string, unknown> | null = null;
   let stPericia = 'PERICIA';

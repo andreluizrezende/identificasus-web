@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { PainelDaOperacao } from '@/componentes/PainelDaOperacao';
 import { caminhoDaArea, entrar, inicioDa, obterSessao } from '@/servicos/sessao';
 
 /**
@@ -61,7 +62,7 @@ export function Entrar() {
   }
 
   return (
-    <div className="entrar">
+    <div className="entrar entrar-com-painel">
       <form className="entrar-cartao" onSubmit={(e) => void enviar(e)}>
         <img className="entrar-logo" src="/logo-samu.svg" alt="SAMU 192" />
         <h1>Central de Regulação</h1>
@@ -107,6 +108,14 @@ export function Entrar() {
           <Link to="/recuperar-senha">Primeiro acesso ou esqueceu a senha?</Link>
         </p>
       </form>
+      {/* Depois do formulário no código, à esquerda dele na tela larga: no
+          celular e no leitor de tela, quem chega para entrar não passa pelos
+          números antes do campo de e-mail. */}
+      <div className="entrar-apresentacao">
+        <p className="entrar-marca">Identifica<span>SUS</span></p>
+        <p className="entrar-lema">Para devolver o nome a quem foi atendido pelo SAMU sem identificação.</p>
+        <PainelDaOperacao />
+      </div>
     </div>
   );
 }

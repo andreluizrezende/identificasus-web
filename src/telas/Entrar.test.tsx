@@ -6,6 +6,8 @@ import type { ResultadoEntrada } from '@/servicos/sessao';
 import type * as Sessao from '@/servicos/sessao';
 import { Entrar } from './Entrar';
 
+vi.mock('@/servicos/indicadores', () => ({ buscarIndicadores: async () => null }));
+
 // Dublê comum, e não vi.fn devolvendo promessa (ver Caso.test.tsx).
 const pedidos = vi.fn<(dados: unknown) => void>();
 let resultado: ResultadoEntrada = { ok: true };

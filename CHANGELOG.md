@@ -7,6 +7,9 @@ número de versão; por isso o histórico é por data.
 
 ## 2027-01-02
 
+- **Novo:** a tela de entrada mostra a operação em números: atendidos sem
+  identificação, identificados, desaparecidos procurados e localizados, e os
+  atendimentos dos últimos 12 meses.
 - **Mudou:** texto auxiliar em cinza mais escuro, para ler melhor.
 - **Mudou:** política de privacidade do app cita a seleção no PET-Saúde.
 - **Interno:** testes dos cabeçalhos de segurança, da versão compilada sob a CSP

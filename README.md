@@ -18,7 +18,7 @@ regra `campo-nao-importa-motor` do `identificasus-app`).
 
 | Tela | Rota | API |
 |---|---|---|
-| Entrar | `/entrar` | `POST /api/sessao` |
+| Entrar, com a operação em números | `/entrar` | `POST /api/sessao`, `GET /api/indicadores` |
 | Fila da regulação | `/fila` | `GET /api/regulacao/fila` |
 | Detalhe do caso | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso` |
 | Fotos do caso (no detalhe, sob pedido) | `/casos/:coCaso` | `GET /api/regulacao/casos/:coCaso/fotos` |
